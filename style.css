@@ -118,3 +118,20 @@ article .row{display:grid;grid-template-columns:1fr 1.35fr 1fr}
 .usage .split span+span:before{background:#829ddc}
 #problem{overflow-wrap:anywhere}
 @media(max-width:380px){.identity .split{gap:2px}.identity button{font-size:13px}.stats{gap:0}#total{font-size:12px}}
+
+/* 0.8.5 */
+.usage .meter,.usage .meter:has(i){background:#344665;height:8px}
+.usage .meter i{border-radius:8px;background:linear-gradient(90deg,#9aadf0,#fff1c7)}
+.usage .percent{float:right;font-size:14px;line-height:39px;color:#d7e4ff;font-weight:500}
+#problem:not(:empty){border-radius:13px;padding:11px 13px;border:1px solid #ffada536;background:#fa8d8012;color:#ffccc3;font-size:13px;line-height:1.65}
+.mTabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+.management select{max-width:100%;min-width:0;text-overflow:ellipsis;color:inherit;background:#10203a;border:1px solid var(--line);border-radius:13px;padding:12px}
+.management option{color:#eff6ff;background:#10203a}
+.invRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;background:#0c193177;padding:13px;border:1px solid var(--line);border-radius:15px;margin-bottom:10px}
+.invRow b{font-size:14px;overflow-wrap:anywhere;font-weight:500}
+.invRow span{color:var(--moon);font-size:13px}
+.invRow small{font-size:12px;color:#bdcde9;line-height:1.6;grid-column:1/-1;overflow-wrap:anywhere}
+.invRow:has(button) small{grid-column:1}
+.invRow button{padding:5px 9px;font-size:12px;min-height:34px;height:auto;margin:0}
+#newCode{font-family:monospace;font-size:14px}
+#manage{color:var(--moon)}

@@ -12,7 +12,7 @@ panel.onclose=()=>{if(panel.open)return;body.replaceChildren();if(preview)URL.re
 async function run(fn){
  if(busy){tell('正在处理，请稍候');return}
  busy=true;$('problem').textContent=''
- try{await fn()}catch(e){const msg=String(e.message||e);if(panel.open)$('problem').textContent=msg;else tell(msg)}
+ try{await fn()}catch(e){const msg=String(e.message||e);if(panel.open){$('problem').textContent=msg;$('problem').scrollIntoView({block:'nearest'})}else tell(msg)}
  finally{busy=false}
 }
 async function refresh(){
@@ -234,4 +234,4 @@ $('music').onchange=e=>{
  }finally{worker?.terminate();btn.disabled=false;btn.textContent='本机转换'}
  })
 }
-run(initAccount)
+run(initAccount).then(versionNotice)
