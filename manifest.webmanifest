@@ -1,0 +1,15 @@
+{
+  "name": "屿间 · Isle Space",
+  "short_name": "屿间",
+  "description": "一方小屿，安放你的声音与影像。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0d172c",
+  "background_color": "#0d172c",
+  "icons": [
+    {"src":"icons/isle-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
+    {"src":"icons/isle-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}
