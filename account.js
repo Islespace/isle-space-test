@@ -70,7 +70,8 @@ function account(){
  (loaded?'<div class="meter" '+(quotaMB?'':'hidden')+'><i style="width:'+Math.min(pct,100)+'%"></i></div><div class="split"><span>图片 '+images.length+' 份 · '+size(bytes(images))+'</span><span>音乐 '+audio.length+' 份 · '+size(bytes(audio))+'</span></div>':'<button id="retry">重新读取</button>')+
  '</section><p>'+(guest?'退出会失去游客身份。绑定未注册的邮箱即可保留当前素材和直链。':'进度条显示素材占个人额度的比例。达到上限后可下载或删除已有素材。')+'</p><button class="solid wide" id="edit">'+(guest?'绑定新邮箱':'设置 / 修改密码')+'</button><button class="wide" id="out">退出登录</button>')
  if(loaded&&quotaMB)$('pct').textContent=label
- attachManager()
+ if(typeof attachManager==='function')attachManager()
+ else $('problem').textContent='管理模块未加载，请强制刷新页面。'
  if(loaded){
   const used=document.createElement('p')
   used.id='quotaMessage'
@@ -78,6 +79,7 @@ function account(){
   if(quotaMB!==null&&total>=quotaMB*mb*0.8)used.style.color='#ffdf9f'
   body.querySelector('.usage').append(used)
  }
+ $('who').insertAdjacentHTML('afterend','<small>v0.8.5.1</small>')
  $('who').textContent=guest?'仅当前浏览器可访问':user.email
  if($('retry'))$('retry').onclick=()=>task(async()=>{await refresh();account()})
  $('edit').onclick=()=>formView(guest?'bind':'password')

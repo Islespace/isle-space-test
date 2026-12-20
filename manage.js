@@ -5,15 +5,43 @@ async function manageCall(op,target='',amount=null){
  return data
 }
 async function attachManager(){
- const owner=user?.id, host=$('out')
+ const owner=user?.id,host=$('out')
  if(!owner||!host||user.is_anonymous)return
- try{
-  if(await manageCall('check')!==true||owner!==user?.id||!host.isConnected)return
-  const button=document.createElement('button')
-  button.id='manage';button.className='wide';button.textContent='管理中心'
-  button.onclick=()=>run(openManager)
-  host.before(button)
- }catch{}
+ const row=document.createElement('div')
+ row.setAttribute('aria-live','polite')
+ row.style.cssText='font-size:13px;margin:8px 0;overflow-wrap:anywhere'
+ host.before(row)
+ const active=()=>owner===user?.id&&host.isConnected&&row.isConnected
+ const check=async()=>{
+  if(!active())return
+  row.textContent='正在确认账号权限…'
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000)
+  let reason='网络连接异常'
+  try{
+   const {data,error}=await db.rpc('isle_manage_v85',{op:'check',target:'',amount:null}).abortSignal(ctrl.signal)
+   if(!active())return
+   if(!error&&data===true){
+    const button=document.createElement('button')
+    button.id='manage';button.className='solid wide';button.textContent='管理中心'
+    button.onclick=()=>run(openManager)
+    row.replaceChildren(button)
+    return
+   }
+   if(!error&&data===false){
+    row.textContent='普通账号 · 末六位 '+owner.slice(-6)
+    return
+   }
+   const code=String(error?.code||'')
+   reason=ctrl.signal.aborted?'连接超时':!error?'返回格式异常':/^[A-Z0-9]{4,14}$/.test(code)?code:'网络或服务异常'
+  }catch{if(ctrl.signal.aborted)reason='连接超时'}
+  finally{clearTimeout(timer)}
+  if(!active())return
+  const retry=document.createElement('button')
+  retry.className='wide';retry.id='retryAccess';retry.textContent='重新检查权限'
+  retry.onclick=check
+  row.replaceChildren('权限检查未完成 · '+reason,retry)
+ }
+ await check()
 }
 const localDate=s=>new Date(s).toLocaleString('zh-CN',{hour12:false})
 function remainingTime(s){
