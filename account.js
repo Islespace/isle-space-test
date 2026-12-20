@@ -25,7 +25,7 @@ function authMessage(e){
  weak_password:'密码强度不足，请使用更长且不易猜测的密码。',
  same_password:'新密码不能与原密码相同。',
  reauthentication_needed:'请先重新登录，再修改密码。',
- email_address_not_authorized:'测试期间仅限已授权邮箱收信，请联系站点管理员。'
+ email_address_not_authorized:'内测发信仅限项目授权邮箱。若你已登录其他设备，可在「我的账号」中修改密码。'
  }
  return errors[e.code]||(/anonymous sign-ins.*disabled/i.test(e.message)?errors.anonymous_provider_disabled:/signups.*not allowed/i.test(e.message)?errors.signup_disabled:e.status===429?errors.over_request_rate_limit:'操作未完成，请检查网络或稍后重试。'+(e.code?' ('+e.code+')':''))
 }
@@ -79,34 +79,9 @@ function account(){
   wipe();tell('已退出本机账号')
  })
 }
-function recoveryCode(email=''){
- screen('输入重置验证码','<p>请在最新的重置邮件里查看数字验证码。可以用手机收信，在这里输入。请勿向任何人提供验证码。</p>'+
- '<form id="verifyReset"><label>注册邮箱<input id="mail" type="email" autocomplete="email" required></label>'+
- '<label>邮件验证码<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" required placeholder="输入邮件中的数字"></label>'+
- '<button class="solid wide">验证并设置新密码</button></form><button class="wide" id="retryReset">重新申请邮件</button>')
- $('mail').value=email
- $('retryReset').onclick=()=>formView('recover',$('mail').value)
- $('verifyReset').onsubmit=e=>{
-  e.preventDefault()
-  const token=$('otp').value.replace(/\s/g,''),email=$('mail').value.trim()
-  if(!/^[0-9]{6,10}$/.test(token)){$('problem').textContent='请输入最新邮件中的完整数字验证码。';return}
-  task(async()=>{
-   const {data,error}=await auth.verifyOtp({email,token,type:'recovery'})
-   if(error){
-    if(error.status===429)throw Error('验证太频繁，请稍后再试。')
-    if(error.status===0||error.status>=500)throw Error('暂时无法连接验证服务，请稍后重试。')
-    throw Error('验证失败，请核对注册邮箱和最新验证码。若已过期，请重新申请邮件。')
-   }
-   if(!data?.session?.user)throw Error('没有取得登录状态，请重新申请邮件。')
-   user=data.session.user;displayUser()
-   formView('password')
-   try{await refresh()}catch{tell('素材加载失败，可稍后刷新。')}
-  })
- }
-}
 function sent(mode){
  screen('请查看邮箱','<p>请在发起请求的同一浏览器中打开最新邮件的链接。请留意垃圾邮件和 Supabase Auth 发件人。</p><p>'+
- (mode==='bind'?'确认前请保留游客会话。完成验证后，在「我的账号」设置密码。':mode==='recover'?'如果邮箱已注册，你将收到重置密码的链接。':'请勿将登录链接转发给他人。')+'</p><button class="solid wide" id="done">知道了</button>')
+ (mode==='bind'?'确认前请保留游客会话。完成验证后，在「我的账号」设置密码。':mode==='recover'?'点击最新邮件里的 Reset password。请勿切换设备或在邮件 App 内置浏览器打开。旧链接可能已失效。':'请勿将登录链接转发给他人。')+'</p><button class="solid wide" id="done">知道了</button>')
  $('done').onclick=()=>panel.close()
 }
 function formView(mode,email=''){
@@ -114,8 +89,8 @@ function formView(mode,email=''){
  const [title,label,desc]={
  login:['欢迎回来','登录',''],
  register:['创建账号','注册','注册后请在此浏览器打开验证邮件。'],
- magic:['邮箱链接登录','发送登录链接','使用已有账号的邮箱，无需密码。'],
- recover:['找回密码','发送重置邮件','输入注册邮箱，收到邮件后在这里填写验证码。'],
+ magic:['邮箱链接登录','发送登录链接','内测期间仅项目授权邮箱可用。请用同一浏览器打开最新邮件。'],
+ recover:['找回密码','发送重置邮件','内测期间，仅项目授权邮箱能收到邮件。请用同一设备和浏览器打开最新邮件。'],
  bind:['绑定新邮箱','发送验证邮件','保留游客素材和直链。请输入尚未注册的邮箱，验证后再设置密码。'],
  password:['设置新密码','保存新密码','请使用至少 8 位的独立密码。'],
  guest:['游客模式','以游客身份继续','游客素材与当前浏览器绑定。清理网站数据或更换设备前，请先绑定邮箱。']
@@ -127,10 +102,6 @@ function formView(mode,email=''){
  (passwd||reg?'<label>确认密码<input id="again" type="password" autocomplete="new-password" required placeholder="再输入一次"></label>':'')+
  '<button class="solid wide">'+label+'</button></form>'+
  (login?'<div class="split"><button data-page="magic">邮箱链接登录</button><button data-page="recover">忘记密码？</button></div><div class="ways"><button data-page="register">注册账号</button><button data-page="guest">游客使用</button></div>':'<button id="back" class="quiet wide">返回'+(user?'我的账号':'登录')+'</button>'))
- if(mode==='recover'){
-  const b=document.createElement('button');b.className='wide';b.id='haveCode';b.textContent='我已有验证码'
-  b.onclick=()=>recoveryCode($('mail').value);$('authForm').after(b)
- }
  if($('mail'))$('mail').value=email
  if($('back'))$('back').onclick=()=>user?account():formView('login',$('mail')?.value)
  body.querySelectorAll('[data-page]').forEach(btn=>btn.onclick=()=>formView(btn.dataset.page,$('mail').value))
@@ -150,7 +121,7 @@ function formView(mode,email=''){
     if(bind)ok(await auth.updateUser({email},{emailRedirectTo:base}))
     else if(mode==='recover')ok(await auth.resetPasswordForEmail(email,{redirectTo:base}))
     else ok(await auth.signInWithOtp({email,options:{emailRedirectTo:base,shouldCreateUser:false}}))
-    if(mode==='recover')recoveryCode(email);else sent(mode)
+    sent(mode)
    }
   })
  }
@@ -158,32 +129,45 @@ function formView(mode,email=''){
 async function initAccount(){
  const q=new URLSearchParams(location.search)
  let flow,notice
- if(q.has('code')){
+ const fragment=new URLSearchParams(location.hash.slice(1))
+ if(q.has('error')||q.has('error_code')||fragment.has('error')||fragment.has('error_code')||fragment.has('access_token')){
+  history.replaceState(null,'',base)
+  notice='链接已失效或格式不受支持，请重新申请并打开最新邮件。'
+ }else if(q.has('code')){
   const code=q.get('code')
   history.replaceState(null,'',base)
-  const response=await auth.exchangeCodeForSession(code).catch(()=>({error:true}))
-  if(response.error)notice='链接失效，请在发起请求的浏览器重新申请。'
-  else flow=response.data.redirectType
- }else if(q.has('error')||location.hash.includes('error=')){
-  history.replaceState(null,'',base);notice='验证链接失效，请重新申请。'
+  try{
+   const response=await auth.exchangeCodeForSession(code)
+   if(response.error||!response.data?.session)notice='链接已失效，或当前浏览器没有申请记录。请回到申请时的浏览器，重新申请一次。'
+   else flow=response.data.redirectType
+  }catch{notice='验证请求中断，请检查网络后重新申请。'}
  }
- const session=ok(await auth.getSession()).session
- if(session){
-  const res=await auth.getUser()
-  if(res.error)throw Error('无法验证登录状态，请刷新页面后再试。')
-  user=res.data.user
+ try{
+  const session=ok(await auth.getSession()).session
+  if(session)user=ok(await auth.getUser()).user
+  if(flow==='recovery'&&!user)notice='未取得有效登录状态，请重新申请重置邮件。'
+ }catch{
+  screen('无法确认登录状态','<p>请检查网络后重试。</p><button class="wide" id="reload">重新加载</button>')
+  $('reload').onclick=()=>location.reload()
+  return
  }
  displayUser();ready=true
  auth.onAuthStateChange((event,session)=>{
   if(!ready||event==='INITIAL_SESSION')return
   const next=session?.user
-  if(event==='SIGNED_OUT'||(!transition&&(next?.id!==user?.id||next?.is_anonymous!==user?.is_anonymous))){
+  if((event==='SIGNED_OUT'&&!transition)||(!transition&&(next?.id!==user?.id||next?.is_anonymous!==user?.is_anonymous))){
    ready=false;wipe();location.replace(base)
   }
  })
  if(user&&flow==='recovery')formView('password')
+ else if(user&&q.has('code')&&!notice){
+  screen('邮箱验证成功','<p id="verified"></p><button class="solid wide" id="openAccount">我的账号</button>')
+  $('verified').textContent='已登录 '+(user.email||'')+'。如需修改密码，进入「我的账号」选择「设置 / 修改密码」。'
+  $('openAccount').onclick=account
+ }
  if(notice){
-  screen('邮件验证未完成','<p>链接可能已失效，或浏览器缺少验证信息。请使用最新邮件。</p><button class="wide" id="reopen">返回账号</button>'+(user?'':'<button class="solid wide" id="retryEmail">重新找回密码</button>'))
+  screen('邮件验证未完成','<p id="why"></p><button class="wide" id="reopen">返回账号</button>'+(user?'':'<button class="solid wide" id="retryEmail">重新找回密码</button>'))
+  $('why').textContent=notice
   $('reopen').onclick=account
   if($('retryEmail'))$('retryEmail').onclick=()=>formView('recover')
  }
