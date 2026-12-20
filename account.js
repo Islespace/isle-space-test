@@ -126,26 +126,36 @@ function formView(mode,email=''){
   })
  }
 }
+function mailIssue(error){
+ const code=error?.code
+ if(code==='pkce_code_verifier_not_found'||error?.name==='AuthPKCECodeVerifierMissingError')return 'R01 · 当前浏览器找不到申请记录。请使用原设备、原浏览器和同一个用户配置，避免无痕窗口或邮件内置浏览器。'
+ if(code==='bad_code_verifier')return 'R02 · 链接与申请记录不匹配。请只使用最近一次申请的邮件。'
+ if(['otp_expired','flow_state_expired','flow_state_not_found'].includes(code))return 'R03 · 验证记录已过期、已使用或不存在。请重新申请，收到后只打开一次。'
+ if(error?.status===429||code==='over_request_rate_limit')return 'R04 · 请求过于频繁，请稍后再试。'
+ if(error?.name==='AuthRetryableFetchError'||error?.status>=500||error?.status===0)return 'R05 · 验证服务暂时不可用，请检查网络后再试。'
+ return 'R06 · 验证没有完成。请勿转发邮件或链接，联系管理员核对验证日志。'
+}
 async function initAccount(){
  const q=new URLSearchParams(location.search)
  let flow,notice
  const fragment=new URLSearchParams(location.hash.slice(1))
  if(q.has('error')||q.has('error_code')||fragment.has('error')||fragment.has('error_code')||fragment.has('access_token')){
   history.replaceState(null,'',base)
-  notice='链接已失效或格式不受支持，请重新申请并打开最新邮件。'
+  notice=mailIssue({code:q.get('error_code')||fragment.get('error_code')})
  }else if(q.has('code')){
   const code=q.get('code')
   history.replaceState(null,'',base)
   try{
-   const response=await auth.exchangeCodeForSession(code)
-   if(response.error||!response.data?.session)notice='链接已失效，或当前浏览器没有申请记录。请回到申请时的浏览器，重新申请一次。'
+   const flowId=q.get('sb_flow_id')
+   const response=await auth.exchangeCodeForSession(code,flowId?{flowId}:undefined)
+   if(response.error||!response.data?.session)notice=mailIssue(response.error)
    else flow=response.data.redirectType
-  }catch{notice='验证请求中断，请检查网络后重新申请。'}
+  }catch(error){notice=mailIssue(error)}
  }
  try{
   const session=ok(await auth.getSession()).session
   if(session)user=ok(await auth.getUser()).user
-  if(flow==='recovery'&&!user)notice='未取得有效登录状态，请重新申请重置邮件。'
+  if(flow==='recovery'&&!user)notice='R07 · 未取得有效登录状态，请重新申请重置邮件。'
  }catch{
   screen('无法确认登录状态','<p>请检查网络后重试。</p><button class="wide" id="reload">重新加载</button>')
   $('reload').onclick=()=>location.reload()
