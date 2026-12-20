@@ -134,4 +134,4 @@ article .row{display:grid;grid-template-columns:1fr 1.35fr 1fr}
 .invRow:has(button) small{grid-column:1}
 .invRow button{padding:5px 9px;font-size:12px;min-height:34px;height:auto;margin:0}
 #newCode{font-family:monospace;font-size:14px}
-#manage{color:var(--moon)}
+#manage{color:var(--moon);background:#1a2a46;border-color:#536887}
