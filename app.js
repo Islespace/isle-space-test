@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id),panel=$('panel'),body=$('content'),table='isle_assets'
 const types={jpg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac',ogg:'audio/ogg',webm:'audio/webm'}
 const mb=1048576, base=location.origin+location.pathname
+let quotaMB=null
 let user=null,items=[],kind='all',timer,busy=false,revision=0,urls=[],preview
 function tell(msg,keep=false){clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=msg;if(!keep)timer=setTimeout(()=>$('toast').hidden=true,4700)}
 function ok(r){if(r.error)throw r.error;return r.data}
@@ -16,12 +17,19 @@ async function run(fn){
 }
 async function refresh(){
  const list=[],owner=user?.id
+ let limit=null
+ if(owner){
+  try{
+   const value=ok(await db.rpc('isle_my_quota_mb'))
+   if(Number.isSafeInteger(value)&&value>=1&&value<=1024)limit=value
+  }catch{}
+ }
  if(owner)for(let offset=0;;offset+=500){
  const batch=ok(await db.from(table).select('*').eq('user_id',owner).order('created_at',{ascending:false}).order('id').range(offset,offset+499))
  list.push(...batch);if(batch.length<500)break
  }
  if(user?.id!==owner)return
- loaded=true;items=list;draw()
+ quotaMB=limit;loaded=true;items=list;draw()
 }
 $('account').onclick=()=>{if(!busy)account();else tell('请稍等，正在处理')}
 const bucket=t=>db.storage.from(t==='image'?'isle-images':'isle-audio')
@@ -38,16 +46,31 @@ function format(f){
 async function upload(files){
  if(!files.length)return
  if(!user){account();return}
+ const uploader=user.id
+ await refresh()
+ if(user?.id!==uploader)throw Error('请重新登录')
+ if(quotaMB===null)throw Error('暂时无法读取个人额度，请稍后重试。已有素材仍可查看。')
+ let remaining=quotaMB*mb-usage().total
  const errors=[];let count=0
  for(const f of files){
  try{
  const {e,mime,type}=format(f)
+ if(f.size>remaining)throw Error('空间不足，当前额度 '+quotaMB+' MB。')
  tell('上传中 · '+f.name,true)
  if(type==='image'){const img=new Image();img.src=URL.createObjectURL(f);try{await img.decode()}finally{URL.revokeObjectURL(img.src)}}
- const uid=user.id,path=uid+'/'+crypto.randomUUID()+'.'+e,s=bucket(type)
+ if(user?.id!==uploader)throw Error('账号已切换，请重新选择文件')
+ const uid=uploader,path=uid+'/'+crypto.randomUUID()+'.'+e,s=bucket(type)
  ok(await s.upload(path,f,{contentType:mime,cacheControl:'0'}))
  const result=await db.from(table).insert({file_name:f.name,file_type:type,file_path:path,file_size:f.size,mime_type:mime})
- if(result.error){await s.remove([path]);throw result.error}
+ if(result.error){
+  if(['ISLE_QUOTA','ISLE_INVALID_FILE'].includes(result.error.message)||result.error.code==='42501'){
+   const cleanup=await s.remove([path])
+   if(cleanup.error)throw Error('素材未登记，清理失败，请联系管理员。')
+  }
+  if(result.error.message==='ISLE_QUOTA')throw Error('空间不足，请刷新查看最新额度。')
+  throw result.error
+ }
+ remaining-=f.size
  count++
  }catch(err){errors.push(f.name+' · '+err.message)}
  }

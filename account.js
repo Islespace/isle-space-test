@@ -33,7 +33,7 @@ function screen(title,html){
  show('<div class="identity"><small>ISLE SPACE　/　账号</small><h2>'+title+'</h2>'+html+'</div>')
 }
 function wipe(){
- user=null;items=[];loaded=false
+ quotaMB=null;user=null;items=[];loaded=false
  if(panel.open)panel.close()
  body.replaceChildren();$('problem').textContent='';$('toast').hidden=true
  $('search').value='';select('all');displayUser();draw()
@@ -51,6 +51,7 @@ function task(fn){
   transition=true
   try{await fn()}
   catch(e){
+   if($('invite')&&(e.status===500||e.code==='unexpected_failure'))throw Error('注册未完成。请核对受邀邮箱、邀请码和有效期。仍失败请联系管理员。')
    if(e.code||e.name?.startsWith('Auth'))throw Error(authMessage(e))
    throw e
   }finally{
@@ -63,9 +64,16 @@ function account(){
  if(!user)return formView('login')
  const guest=user.is_anonymous
  const {images,audio,bytes,total}=usage()
- screen(guest?'游客空间':'我的账号','<p id="who"></p><section class="usage"><span>已用容量</span><strong>'+ (loaded?size(total):'读取失败')+'</strong>'+
+ screen(guest?'游客空间':'我的账号','<p id="who"></p><section class="usage"><span>已用容量 · 个人额度 '+(quotaMB===null?'暂未读取':quotaMB+' MB')+'</span><strong>'+ (loaded?size(total):'读取失败')+'</strong>'+
  (loaded?'<div class="meter" '+(total?'':'hidden')+'><i style="width:'+(total?100*bytes(images)/total:0)+'%"></i></div><div class="split"><span>图片 '+images.length+' 份 · '+size(bytes(images))+'</span><span>音乐 '+audio.length+' 份 · '+size(bytes(audio))+'</span></div>':'<button id="retry">重新读取</button>')+
- '</section><p>'+(guest?'退出会失去游客身份。绑定未注册的邮箱即可保留当前素材和直链。':'容量按全部素材的文件大小合计，色条表示图片与音乐的占比。')+'</p><button class="solid wide" id="edit">'+(guest?'绑定新邮箱':'设置 / 修改密码')+'</button><button class="wide" id="out">退出登录</button>')
+ '</section><p>'+(guest?'退出会失去游客身份。绑定未注册的邮箱即可保留当前素材和直链。':'按素材总大小计，色条表示图片与音乐占比。达到上限后可下载或删除已有素材。')+'</p><button class="solid wide" id="edit">'+(guest?'绑定新邮箱':'设置 / 修改密码')+'</button><button class="wide" id="out">退出登录</button>')
+ if(loaded){
+  const used=document.createElement('p')
+  used.id='quotaMessage'
+  used.textContent=quotaMB===null?'额度读取失败，刷新后再上传。':total>quotaMB*mb?'已超出 '+size(total-quotaMB*mb)+'，原素材保留，暂停新增。':(total>=quotaMB*mb?'已达上限，上传前请先清理素材。':(quotaMB!==null&&total>=quotaMB*mb*0.8?'空间快满了 · ':'')+'剩余 '+size(quotaMB*mb-total))
+  if(quotaMB!==null&&total>=quotaMB*mb*0.8)used.style.color='#ffdf9f'
+  body.querySelector('.usage').append(used)
+ }
  $('who').textContent=guest?'仅当前浏览器可访问':user.email
  if($('retry'))$('retry').onclick=()=>task(async()=>{await refresh();account()})
  $('edit').onclick=()=>formView(guest?'bind':'password')
@@ -88,7 +96,7 @@ function formView(mode,email=''){
  const login=mode==='login',reg=mode==='register',passwd=mode==='password',bind=mode==='bind'
  const [title,label,desc]={
  login:['欢迎回来','登录',''],
- register:['创建账号','注册','注册后请在此浏览器打开验证邮件。'],
+ register:['创建账号','注册','屿间内测中。请用收到邀请的邮箱和一次性邀请码注册。'],
  magic:['邮箱链接登录','发送登录链接','内测期间仅项目授权邮箱可用。请用同一浏览器打开最新邮件。'],
  recover:['找回密码','发送重置邮件','内测期间，仅项目授权邮箱能收到邮件。请用同一设备和浏览器打开最新邮件。'],
  bind:['绑定新邮箱','发送验证邮件','保留游客素材和直链。请输入尚未注册的邮箱，验证后再设置密码。'],
@@ -98,20 +106,23 @@ function formView(mode,email=''){
  const guest=mode==='guest'
  screen(title,(desc?'<p>'+desc+'</p>':'')+'<form id="authForm">'+
  (!passwd&&!guest?'<label>邮箱<input id="mail" type="email" autocomplete="email" placeholder="name@example.com" required></label>':'')+
+ (reg?'<label>邀请码<input id="invite" required autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="粘贴 32 位邀请码"></label>':'')+
  (login||reg||passwd?'<label>'+(login?'密码':'新密码')+'<input id="pw" type="password" required '+(login?'autocomplete="current-password"':'minlength="8" autocomplete="new-password"')+' placeholder="'+(login?'输入密码':'至少 8 位')+'"></label>':'')+
  (passwd||reg?'<label>确认密码<input id="again" type="password" autocomplete="new-password" required placeholder="再输入一次"></label>':'')+
  '<button class="solid wide">'+label+'</button></form>'+
- (login?'<div class="split"><button data-page="magic">邮箱链接登录</button><button data-page="recover">忘记密码？</button></div><div class="ways"><button data-page="register">注册账号</button><button data-page="guest">游客使用</button></div>':'<button id="back" class="quiet wide">返回'+(user?'我的账号':'登录')+'</button>'))
+ (login?'<div class="split"><button data-page="magic">邮箱链接登录</button><button data-page="recover">忘记密码？</button></div><button class="wide" data-page="register">凭邀请码注册</button>':'<button id="back" class="quiet wide">返回'+(user?'我的账号':'登录')+'</button>'))
  if($('mail'))$('mail').value=email
  if($('back'))$('back').onclick=()=>user?account():formView('login',$('mail')?.value)
  body.querySelectorAll('[data-page]').forEach(btn=>btn.onclick=()=>formView(btn.dataset.page,$('mail').value))
  $('authForm').onsubmit=e=>{
   e.preventDefault()
   const email=$('mail')?.value.trim(),password=$('pw')?.value
+  const invite=$('invite')?.value.trim().toLowerCase()
+  if(reg&&!/^[a-f0-9]{32}$/.test(invite)){$('problem').textContent='请粘贴完整的 32 位邀请码。';return}
   if($('again')&&password!==$('again').value){$('problem').textContent='两次密码不一致，请检查。';return}
   task(async()=>{
    if(guest||login||reg){
-    const result=ok(await (guest?auth.signInAnonymously():login?auth.signInWithPassword({email,password}):auth.signUp({email,password,options:{emailRedirectTo:base}})))
+    const result=ok(await (guest?auth.signInAnonymously():login?auth.signInWithPassword({email,password}):auth.signUp({email,password,options:{emailRedirectTo:base,data:{isle_invite:invite}}})))
     if(!result.session){sent(mode);return}
     await adopt(result.user);panel.close();tell(guest?'已进入游客空间':'登录成功')
    }else if(passwd){
