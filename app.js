@@ -68,9 +68,12 @@ async function revoke(r){
 }
 async function longLink(r){
  if(['localhost','127.0.0.1'].includes(location.hostname))throw Error('请在正式网址上分享。')
+ const endpoint='https://rfjyxgbgqwkvahcmdtzi.supabase.co/functions/v1/isle-share/'
+ const health=await fetch(endpoint+'health',{cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000)}).catch(()=>null)
+ if(!health?.ok||await health.text()!=='isle-share ready')throw Error('分享服务暂不可用，本次未申请直链。')
  const code=ok(await db.rpc('isle_long_link',{p_asset:r.id}))
- const link=location.origin+'/s/'+code+'.'+r.file_path.split('.').pop()
- const check=await fetch(link,{method:'HEAD',cache:'no-store',redirect:'error'}).catch(()=>null)
+ const link=endpoint+code+'.'+r.file_path.split('.').pop()
+ const check=await fetch(link,{method:'HEAD',credentials:'omit',signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error'}).catch(()=>null)
  if(!check?.ok||!check.headers.get('content-type')?.startsWith(r.file_type+'/'))throw Error('直链已生成但暂时无法访问，可在分享管理中撤销。')
  return link
 }
