@@ -198,40 +198,68 @@ function draw(){
  $('grid').append(el);observer.observe(el)
  }
 }
-$('convert').onclick=()=>{if(!busy)$('music').click()}
-$('music').onchange=e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return
- show('<h2>转为 MP3</h2><p id="track"></p><select aria-label="音质"><option value="128">标准 · 128 kbps</option><option value="192" selected>高清 · 192 kbps</option><option value="320">高音质 · 320 kbps</option></select><button class="solid" id="encode">本机转换</button><p>支持常见 NCM 和浏览器可解码的音频。仅在本机转换，请使用有权处理的文件。编码器 <a href="https://lame.sourceforge.net/" target="_blank" rel="noopener">LAME</a> / lamejs。</p>')
- const ncm=/\.ncm$/i.test(f.name)
- $('track').textContent=f.name+(ncm?' · NCM 本机读取':'')
- $('encode').onclick=()=>run(async()=>{
- if(f.size>50*mb)throw Error('请选择 50 MB 以内的音频')
- const btn=$('encode'),kbps=Number(body.querySelector('select').value)
- btn.textContent='正在转换…';btn.disabled=true
- const ctx=new OfflineAudioContext(2,1,44100)
+$('convert').onclick=()=>{
+ if(busy)return
+ show('<div class="identity"><small>ISLE SPACE　/　声音</small><h2>转为 MP3</h2><p>标准音质 · 128 kbps　每分钟约 0.96 MB</p><button id="audioChoice" class="wide solid">选择音频文件</button><button id="videoChoice" class="wide">从录屏或视频提取声音</button><p>在本机处理，原视频不会上传。仅转换有权使用的内容。录屏需要有声音，较长的视频请先在相册中剪短。</p></div>')
+ $('audioChoice').onclick=()=>$('music').click()
+ $('videoChoice').onclick=()=>$('movie').click()
+}
+for(const id of ['music','movie'])$(id).onchange=e=>{
+ const f=e.target.files[0];e.target.value='';if(!f||busy)return
+ const video=id==='movie'||f.type.startsWith('video/')||/\.(mov|mp4|webm|m4v)$/i.test(f.name)
+ const ncm=!video&&/\.ncm$/i.test(f.name)
+ show('<div class="identity"><small>ISLE SPACE　/　标准音质 · 128 kbps</small><h2>'+(video?'提取声音':'转为 MP3')+'</h2><p id="track"></p><div class="clipFields"><label>开始（秒）<input id="clipA" type="number" min="0" step="0.1" inputmode="decimal" value="0"></label><label>结束（秒）<input id="clipB" type="number" min="0" step="0.1" inputmode="decimal" placeholder="到结尾"></label></div><p id="estimate">留空结束时间可转换至结尾。</p><button class="solid wide" id="encode">本机转换</button><p>只转换音轨。完成后可试听、下载，或手动上传 MP3。编码器 <a href="https://lame.sourceforge.net/" target="_blank" rel="noopener">LAME</a> / lamejs。</p></div>')
+ $('track').textContent=f.name+' · '+size(f.size)
+ const start=$('clipA'),end=$('clipB'),btn=$('encode'),info=$('estimate')
+ let length=0
+ const estimate=()=>{
+  const span=(Number(end.value)||length)-Number(start.value)
+  info.textContent=(length?'全长 '+length.toFixed(1)+' 秒 · ':'')+(span>0?'预计 '+size(span*16000):'结束留空可转换至结尾。')
+ }
+ start.oninput=end.oninput=estimate
+ if(!ncm){
+  const sample=document.createElement(video?'video':'audio'),src=URL.createObjectURL(f)
+  sample.preload='metadata';sample.playsInline=true
+  const clean=()=>{sample.onloadedmetadata=sample.onerror=null;sample.removeAttribute('src');URL.revokeObjectURL(src);panel.removeEventListener('close',clean)}
+  panel.addEventListener('close',clean,{once:true})
+  sample.onerror=clean
+  sample.onloadedmetadata=()=>{if(Number.isFinite(sample.duration)){length=sample.duration;estimate()}clean()}
+  sample.src=src
+ }
+ btn.onclick=()=>run(async()=>{
+ if(!f.size||f.size>(video?150:50)*mb)throw Error(video?'请选择不超过 150 MB 的视频。可先在相册中剪短。':'请选择 50 MB 以内的音频')
+ if(video&&length>480)throw Error('请先在相册剪到 8 分钟以内，避免手机内存不足。')
+ const a=Number(start.value),b=end.value===''?Infinity:Number(end.value)
+ if(start.validity.badInput||end.validity.badInput||a<0||!(b>a))throw Error('请检查起止时间，结束时间要大于开始时间。')
+ const kbps=128
+ btn.disabled=start.disabled=end.disabled=true;btn.textContent='正在读取…'
  let worker
  try{
- let data=await f.arrayBuffer().catch(()=>{throw Error('文件读取失败，请将文件保存到本机后重试。')})
+ let data=await f.arrayBuffer().catch(()=>{throw Error('读取失败，请先将文件保存到本机。')})
  const wrapped=new TextDecoder().decode(new Uint8Array(data,0,Math.min(8,data.byteLength)))==='CTENFDAM'
- if(ncm||wrapped){
-  btn.textContent='正在读取 NCM…'
-  data=await readNcm(data)
- }
+ if(ncm||wrapped)data=await readNcm(data)
  if(!btn.isConnected)return
+ const ctx=new OfflineAudioContext(2,1,44100)
+ btn.textContent='正在读取音轨…'
+ const buffer=await ctx.decodeAudioData(data).catch(()=>{throw Error(video?'未找到可解码的音轨。请确认录屏有声音，或用快捷指令「编码媒体 → 仅音频」导出 M4A 后再选音频文件。':'无法解码音频，请检查文件或改用 MP3、WAV。')})
+ if(!btn.isConnected)return
+ length=buffer.duration;estimate()
+ const lo=Math.floor(a*buffer.sampleRate),hi=Math.min(buffer.length,Math.round(b*buffer.sampleRate))
+ if(hi<=lo)throw Error('开始时间已经超出音轨，请重新选择。')
+ const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i).slice(lo,hi))
+ if(!channels.some(c=>c.some(x=>Math.abs(x)>0.00001)))throw Error('选中的片段没有声音，请检查原录屏和起止时间。')
  btn.textContent='正在转换…'
- const buffer=await ctx.decodeAudioData(data).catch(()=>{throw Error((wrapped?'已读取 NCM，但浏览器无法解码其中的音频。':'浏览器无法解码这份音频。')+'请检查文件是否完整，或选择可播放的 MP3、FLAC 或 WAV。')})
- if(!btn.isConnected)return
- const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i))
  worker=new Worker('encode.js?v=060')
- const blob=await new Promise((resolve,reject)=>{worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('编码失败'));worker.postMessage({channels,rate:buffer.sampleRate,kbps})})
+ const blob=await new Promise((resolve,reject)=>{worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('编码失败'));worker.postMessage({channels,rate:buffer.sampleRate,kbps},channels.map(c=>c.buffer))})
  if(!btn.isConnected)return
  const result=new File([blob],f.name.replace(/\.[^.]+$/,'')+'.mp3',{type:'audio/mpeg'})
  preview=URL.createObjectURL(result)
- show('<h2>转换完成</h2><audio controls></audio><p></p><button id="local">下载 MP3</button> <button class="solid" id="store">上传到素材库</button>')
- if(!user){$('store').textContent='登录后可上传';$('store').disabled=true;body.insertAdjacentHTML('beforeend','<p>请先下载保存，登录后再上传。</p>')}
- body.querySelector('audio').src=preview;body.querySelector('p').textContent=result.name+' · '+size(blob.size)
- $('local').onclick=()=>save(preview,result.name);$('store').onclick=()=>run(async()=>{panel.close();await upload([result])})
- }finally{worker?.terminate();btn.disabled=false;btn.textContent='本机转换'}
+ show('<div class="identity"><small>ISLE SPACE　/　128 kbps</small><h2>转换完成</h2><audio controls></audio><p id="resultInfo"></p><button class="wide solid" id="local">下载 MP3</button><button class="wide" id="store">上传到素材库</button><p>本机下载不占屿间空间。</p></div>')
+ body.querySelector('audio').src=preview;$('resultInfo').textContent=result.name+' · '+size(blob.size)
+ $('local').onclick=()=>save(preview,result.name)
+ if(!user){$('store').textContent='登录后可上传';$('store').disabled=true}
+ $('store').onclick=()=>run(async()=>{panel.close();await upload([result])})
+ }finally{worker?.terminate();btn.disabled=start.disabled=end.disabled=false;btn.textContent='本机转换'}
  })
 }
 run(initAccount).then(versionNotice)

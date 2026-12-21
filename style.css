@@ -135,3 +135,19 @@ article .row{display:grid;grid-template-columns:1fr 1.35fr 1fr}
 .invRow button{padding:5px 9px;font-size:12px;min-height:34px;height:auto;margin:0}
 #newCode{font-family:monospace;font-size:14px}
 #manage{color:var(--moon);background:#1a2a46;border-color:#536887}
+
+.songSearch{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#fff1cc;border:1px solid #f7eaca75;background:#122649ae;border-radius:14px;padding:13px 19px;backdrop-filter:blur(12px);white-space:nowrap}
+.songSearch:hover{background:#2b4369}
+.clipFields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.clipFields label{min-width:0;font-size:14px}
+.clipFields input{margin-bottom:0}
+#siteSize{font-size:13px;line-height:1.6;margin-bottom:15px}
+#siteSize .meter{margin:7px 0}
+#siteSize small{font-size:12px;letter-spacing:0;color:#c4d4ed}
+#siteSize strong{font-size:18px}
+#invFilter{margin:6px 0}
+.invRow button.purge{color:#ffc6c2}
+@media(max-width:550px){
+ .hero .actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+ .hero .actions>*{font-size:clamp(12px,3.6vw,14px);padding:0 2px;min-height:44px;white-space:nowrap}
+}

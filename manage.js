@@ -48,11 +48,33 @@ function remainingTime(s){
  const m=Math.ceil((Date.parse(s)-Date.now())/60000)
  return m<=0?'已到期':m>=1440?'剩余 '+Math.floor(m/1440)+' 天 '+Math.floor(m%1440/60)+' 小时':m>=60?'剩余 '+Math.floor(m/60)+' 小时 '+m%60+' 分钟':'剩余 '+m+' 分钟'
 }
+async function extraTools(op,target=null){
+ const {data,error}=await db.rpc('isle_tools_v86',{op,target})
+ if(error)throw Error(error.message==='ISLE_STALE'?'记录状态已改变，无法删除。':'无法确认操作结果，请重新打开管理中心核对。')
+ return data
+}
+async function siteUsage(card){
+ try{
+  const info=await extraTools('usage')
+  if(!card.isConnected)return
+  if(![info.total,info.images,info.music,info.missing].every(x=>Number.isSafeInteger(x)&&x>=0))throw Error()
+  const pct=info.total/1e7
+  card.innerHTML='<b>本项目文件占用</b><strong></strong><div class="meter"><i></i></div><div></div><small></small>'
+  card.querySelector('strong').textContent=size(info.total)+' · '+pct.toFixed(1)+'%'
+  card.querySelector('i').style.width=Math.min(100,pct)+'%'
+  card.querySelector('.meter+div').textContent='图片 '+size(info.images)+'　音乐 '+size(info.music)
+  card.querySelector('small').textContent=(info.missing?'有 '+info.missing+' 个对象大小未知，统计可能偏低。':'')+(pct>=90?'已达 90%，建议暂停大文件上传。':pct>=80?'已达 80%，建议检查大文件。':'')+'按 1 GB 估算，含本项目其他桶。组织用量和流量请查看 Supabase。'
+  if(pct>=80){card.querySelector('i').style.background='#f79e87';card.querySelector('small').style.color='#ffc8b5'}
+ }catch{
+  if(card.isConnected)card.textContent='项目用量暂不可用，请检查 0.8.6 管理脚本或稍后重试。'
+ }
+}
 async function openManager(){
  const owner=user?.id,old=body.firstElementChild
  const data=await manageCall('list')
  if(!panel.open||owner!==user?.id||!old?.isConnected)return
- screen('管理中心','<div class="management"><div class="mTabs"><button id="invTab">邀请记录</button><button id="capTab">个人额度</button></div><section id="mBody"></section><button id="mBack" class="wide">返回我的账号</button></div>')
+ screen('管理中心','<div class="management"><div id="siteSize" class="usage">正在统计项目用量…</div><div class="mTabs"><button id="invTab">邀请记录</button><button id="capTab">个人额度</button></div><section id="mBody"></section><button id="mBack" class="wide">返回我的账号</button></div>')
+ siteUsage($('siteSize'))
  $('mBack').onclick=account
  const host=$('mBody')
  const switchTab=cap=>{
@@ -61,7 +83,7 @@ async function openManager(){
  }
  function invites(){
   switchTab(false)
-  host.innerHTML='<form id="newInv"><label>受邀邮箱<input id="recipient" type="email" maxlength="254" placeholder="name@example.com" required autocomplete="off"></label><button class="solid wide">生成七天邀请码</button></form><p id="invSummary"></p>'
+  host.innerHTML='<form id="newInv"><label>受邀邮箱<input id="recipient" type="email" maxlength="254" placeholder="name@example.com" required autocomplete="off"></label><button class="solid wide">生成七天邀请码</button></form><p id="invSummary"></p><select id="invFilter" aria-label="筛选邀请状态"><option value="">全部状态</option><option>可用</option><option>已使用</option><option>已过期</option><option>已撤销</option></select>'
   $('newInv').onsubmit=e=>{
    e.preventDefault()
    const mail=$('recipient').value.trim().toLowerCase()
@@ -80,22 +102,39 @@ async function openManager(){
    })
   }
   $('invSummary').textContent='共 '+data.invites.length+' 条记录 · '+data.invites.filter(i=>i.state==='可用'&&Date.parse(i.expires)>Date.now()).length+' 张可用'
-  for(const i of data.invites){
-   const card=document.createElement('div');card.className='invRow'
-   card.innerHTML='<b></b><span></span><small></small>'
-   const active=i.state==='可用'&&Date.parse(i.expires)>Date.now()
-   card.querySelector('b').textContent=i.email
-   card.querySelector('span').textContent=i.state==='可用'&&!active?'已过期':i.state
-   card.querySelector('small').textContent=active?remainingTime(i.expires)+' · '+localDate(i.expires):'有效期截止 '+localDate(i.expires)
-   if(active){
-    const btn=document.createElement('button');btn.textContent='撤销'
-    btn.onclick=()=>{if(confirm('撤销 '+i.email+' 的这张邀请码？'))run(async()=>{
-     await manageCall('revoke',i.id);if(host.isConnected)await openManager()
-    })}
-    card.append(btn)
+  const filter=$('invFilter')
+  const list=document.createElement('section')
+  host.append(list)
+  function render(){
+   list.replaceChildren()
+   for(const i of data.invites){
+    const active=i.state==='可用'&&Date.parse(i.expires)>Date.now()
+    const state=i.state==='可用'&&!active?'已过期':i.state
+    if(filter.value&&filter.value!==state)continue
+    const card=document.createElement('div');card.className='invRow'
+    card.innerHTML='<b></b><span></span><small></small>'
+    card.querySelector('b').textContent=i.email
+    card.querySelector('span').textContent=state
+    card.querySelector('small').textContent=active?remainingTime(i.expires)+' · '+localDate(i.expires):'有效期截止 '+localDate(i.expires)
+    if(active||['已过期','已撤销'].includes(state)){
+     const btn=document.createElement('button')
+     btn.textContent=active?'撤销':'删除'
+     if(!active)btn.className='purge'
+     btn.onclick=()=>{
+      if(!confirm(active?'撤销 '+i.email+' 的这张邀请码？':'永久删除 '+i.email+' 的这条'+state+'邀请记录？此操作无法撤销。'))return
+      run(async()=>{
+       if(active)await manageCall('revoke',i.id)
+       else if(await extraTools('purge',i.id)!==true)throw Error('未确认删除，请刷新。')
+       if(host.isConnected)await openManager()
+      })
+     }
+     card.append(btn)
+    }
+    list.append(card)
    }
-   host.append(card)
+   if(!list.childElementCount)list.textContent='暂无匹配的邀请记录'
   }
+  filter.onchange=render;render()
  }
  function caps(){
   switchTab(true)
@@ -126,8 +165,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-085'))return
-  tell('屿间 0.8.5 已更新 · 在「我的账号」查看实际空间使用比例和剩余额度。')
-  localStorage.setItem('isle-update-085','1')
+  if(localStorage.getItem('isle-update-086'))return
+  tell('屿间 0.8.6 · 新增站外搜歌、录屏提取声音与裁剪。仅上传时占云端空间。')
+  localStorage.setItem('isle-update-086','1')
  }catch{}
 }

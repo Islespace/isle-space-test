@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0d172c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="屿间"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/isle-192.png"><title>屿间 · Isle Space</title><link rel="stylesheet" href="style.css?v=0852">
+<meta name="theme-color" content="#0d172c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="屿间"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/isle-192.png"><title>屿间 · Isle Space</title><link rel="stylesheet" href="style.css?v=086">
 <body><main>
 <header><a href="./"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#304671"/><circle cx="25" cy="13" r="5" fill="#ffefc5"/><path d="M5 25q9-18 15-6t15 3q-4 11-15 6T5 25" fill="#c5d9ff"/></svg>屿间 <small>ISLE SPACE</small></a><button id="account">登录 / 注册</button></header>
 <section class="hero">
 <small>ISLE SPACE　 /　 02</small>
 <h1>我的素材库</h1>
 <p>一方小屿，安放你的声音与影像。</p>
-<div class="actions"><button id="add" class="solid">＋　上传素材</button><button id="convert">转为 MP3</button></div>
+<div class="actions"><button id="add" class="solid">上传素材</button><button id="convert">转为 MP3</button><a class="songSearch" href="https://music.iqwq.cn/" target="_blank" rel="noopener noreferrer" aria-label="搜索音乐，在新页面打开外部网站">搜音乐 ↗</a></div>
 </section>
 <input type="file" hidden id="picker" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif,audio/*">
+<input type="file" hidden id="movie" accept="video/*,.mov,.mp4,.m4v,.webm">
 <input type="file" hidden id="music" accept="audio/*,.ncm,.flac,.wav,.mp3">
 <section class="bar"><nav><button data-kind="all" class="on">全部</button><button data-kind="image">图片</button><button data-kind="audio">音乐</button></nav><label class="find"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input id="search" type="search" placeholder="搜索文件名" aria-label="搜索文件名"></label></section>
 <div class="stats"><div id="summary"></div><div id="total"></div></div><div id="grid"></div>
@@ -18,5 +19,5 @@
 <footer>图片 ≤ 10 MB　 ·　 音乐 ≤ 50 MB<span class="private">默认仅自己可见</span> <br><span id="privacy">游客请在切换设备或清理浏览器前绑定邮箱。</span></footer></main>
 <dialog id="panel"><button id="close" aria-label="关闭">×</button><div id="content"></div><p role="alert" id="problem"></p></dialog>
 <div role="status" id="toast" hidden></div>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script src="vendor/supabase.js?v=061"></script><script src="client.js?v=085"></script><script src="ncm.js?v=061"></script><script src="account.js?v=0851"></script><script src="manage.js?v=0851"></script><script src="app.js?v=085"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script src="vendor/supabase.js?v=061"></script><script src="client.js?v=085"></script><script src="ncm.js?v=061"></script><script src="account.js?v=086"></script><script src="manage.js?v=086"></script><script src="app.js?v=086"></script>
 </body></html>
