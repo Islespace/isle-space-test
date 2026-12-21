@@ -200,7 +200,7 @@ function draw(){
 }
 $('convert').onclick=()=>{
  if(busy)return
- show('<div class="identity"><small>ISLE SPACE　/　声音</small><h2>转为 MP3</h2><p>标准音质 · 128 kbps　每分钟约 0.96 MB</p><button id="audioChoice" class="wide solid">选择音频文件</button><button id="videoChoice" class="wide">从录屏或视频提取声音</button><p>在本机处理，原视频不会上传。仅转换有权使用的内容。录屏需要有声音，较长的视频请先在相册中剪短。</p></div>')
+ show('<div class="identity"><small>ISLE SPACE　/　声音</small><h2>转为 MP3</h2><p>标准音质 · 128 kbps　每分钟约 0.96 MB</p><button id="audioChoice" class="wide solid">选择音频文件</button><button id="videoChoice" class="wide">从录屏或视频提取声音</button><p>在本机处理，原视频不会上传。仅转换有权使用的内容。视频限 8 分钟以内。常规 MP4 / MOV（AAC 音轨）支持至 2 GB，其他格式限 150 MB。</p></div>')
  $('audioChoice').onclick=()=>$('music').click()
  $('videoChoice').onclick=()=>$('movie').click()
 }
@@ -227,7 +227,9 @@ for(const id of ['music','movie'])$(id).onchange=e=>{
   sample.src=src
  }
  btn.onclick=()=>run(async()=>{
- if(!f.size||f.size>(video?150:50)*mb)throw Error(video?'请选择不超过 150 MB 的视频。可先在相册中剪短。':'请选择 50 MB 以内的音频')
+ if(!f.size)throw Error('文件为空，请重新选择。')
+ if(video&&f.size>2048*mb)throw Error('视频超过 2 GB，请先导出音频。')
+ if(!video&&f.size>50*mb)throw Error('请选择 50 MB 以内的音频')
  if(video&&length>480)throw Error('请先在相册剪到 8 分钟以内，避免手机内存不足。')
  const a=Number(start.value),b=end.value===''?Infinity:Number(end.value)
  if(start.validity.badInput||end.validity.badInput||a<0||!(b>a))throw Error('请检查起止时间，结束时间要大于开始时间。')
@@ -235,14 +237,30 @@ for(const id of ['music','movie'])$(id).onchange=e=>{
  btn.disabled=start.disabled=end.disabled=true;btn.textContent='正在读取…'
  let worker
  try{
- let data=await f.arrayBuffer().catch(()=>{throw Error('读取失败，请先将文件保存到本机。')})
- const wrapped=new TextDecoder().decode(new Uint8Array(data,0,Math.min(8,data.byteLength)))==='CTENFDAM'
- if(ncm||wrapped)data=await readNcm(data)
- if(!btn.isConnected)return
  const ctx=new OfflineAudioContext(2,1,44100)
- btn.textContent='正在读取音轨…'
- const buffer=await ctx.decodeAudioData(data).catch(()=>{throw Error(video?'未找到可解码的音轨。请确认录屏有声音，或用快捷指令「编码媒体 → 仅音频」导出 M4A 后再选音频文件。':'无法解码音频，请检查文件或改用 MP3、WAV。')})
+ let buffer
+ const help='请确认录屏有声音，或用快捷指令「编码媒体 → 仅音频」导出 M4A 后再选音频文件。'
+ if(video){
+  btn.textContent='正在提取音轨…'
+  try{
+   const track=await isleAudioTrack(f)
+   if(!btn.isConnected)return
+   buffer=await ctx.decodeAudioData(track)
+  }catch{
+   if(f.size>150*mb)throw Error('无法单独读取这个大视频的音轨。'+help)
+  }
+ }
  if(!btn.isConnected)return
+ if(!buffer){
+  let data=await f.arrayBuffer().catch(()=>{throw Error('读取失败，请先将文件保存到本机。')})
+  const wrapped=new TextDecoder().decode(new Uint8Array(data,0,Math.min(8,data.byteLength)))==='CTENFDAM'
+  if(ncm||wrapped)data=await readNcm(data)
+  if(!btn.isConnected)return
+  btn.textContent='正在读取音轨…'
+  buffer=await ctx.decodeAudioData(data).catch(()=>{throw Error(video?'未找到可解码的音轨。'+help:'无法解码音频，请检查文件或改用 MP3、WAV。')})
+ }
+ if(!btn.isConnected)return
+ if(video&&buffer.duration>480.1)throw Error('请先在相册剪到 8 分钟以内，避免手机内存不足。')
  length=buffer.duration;estimate()
  const lo=Math.floor(a*buffer.sampleRate),hi=Math.min(buffer.length,Math.round(b*buffer.sampleRate))
  if(hi<=lo)throw Error('开始时间已经超出音轨，请重新选择。')

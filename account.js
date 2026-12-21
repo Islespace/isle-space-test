@@ -79,7 +79,7 @@ function account(){
   if(quotaMB!==null&&total>=quotaMB*mb*0.8)used.style.color='#ffdf9f'
   body.querySelector('.usage').append(used)
  }
- $('who').insertAdjacentHTML('afterend','<small>v0.8.6</small>')
+ $('who').insertAdjacentHTML('afterend','<small>v0.8.6.1</small>')
  $('who').textContent=guest?'仅当前浏览器可访问':user.email
  if($('retry'))$('retry').onclick=()=>task(async()=>{await refresh();account()})
  $('edit').onclick=()=>formView(guest?'bind':'password')

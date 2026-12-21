@@ -165,8 +165,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-086'))return
-  tell('屿间 0.8.6 · 新增站外搜歌、录屏提取声音与裁剪。仅上传时占云端空间。')
-  localStorage.setItem('isle-update-086','1')
+  if(localStorage.getItem('isle-update-0861'))return
+  tell('屿间 0.8.6.1 · 支持从大录屏中提取声音。原视频留在本机，只有手动上传的 MP3 占用云端空间。')
+  localStorage.setItem('isle-update-0861','1')
  }catch{}
 }
