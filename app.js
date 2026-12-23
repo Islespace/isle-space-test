@@ -50,6 +50,27 @@ function format(f){
  if(!f.size||f.size>(type==='image'?10:50)*mb)throw Error('文件为空或超过大小限制')
  return {e,mime,type}
 }
+async function verifyImage(file){
+ const img=new Image(),url=URL.createObjectURL(file)
+ img.src=url
+ try{await img.decode()}finally{URL.revokeObjectURL(url)}
+}
+async function smallerPNG(original){
+ let worker,timer
+ try{
+  worker=new Worker('image-codec/optimize.js?v=0871',{type:'module'})
+  const blob=await new Promise(resolve=>{
+   timer=setTimeout(()=>resolve(null),25000)
+   worker.onerror=worker.onmessageerror=()=>resolve(null)
+   worker.onmessage=e=>resolve(e.data)
+   worker.postMessage(original)
+  })
+  if(!(blob instanceof Blob)||blob.size>=original.size||blob.type!=='image/webp')return original
+  const converted=new File([blob],original.name.replace(/\.png$/i,'.webp'),{type:blob.type,lastModified:original.lastModified})
+  await verifyImage(converted)
+  return converted
+ }catch{return original}finally{clearTimeout(timer);worker?.terminate()}
+}
 async function upload(files,fromDrop=false){
  if(!files.length)return
  if(!user){account();return}
@@ -71,13 +92,25 @@ async function upload(files,fromDrop=false){
   }
  }
  let remaining=quotaMB*mb-usage().total
- const errors=[];let count=0
- for(const f of files){
+ const errors=[];let count=0,saved=0
+ const existing=new Set(items.map(x=>JSON.stringify([x.file_name,Number(x.file_size)])))
+ for(const original of files){
+ let f=original
  try{
+ const initial=format(original)
+ if(initial.type==='image'){
+  tell('检查图片 · '+original.name,true)
+  await verifyImage(original)
+  if(initial.e==='png'&&/\.png$/i.test(original.name)){
+   tell('本机无损优化 · '+original.name,true)
+   f=await smallerPNG(original)
+   if(fromDrop&&f!==original&&existing.has(JSON.stringify([f.name,f.size]))&&
+      !confirm(f.name+' 优化后与已有素材同名且大小相同，仍要上传此文件吗？'))throw Error('已跳过疑似重复文件')
+  }
+ }
  const {e,mime,type}=format(f)
  if(f.size>remaining)throw Error('空间不足，当前额度 '+quotaMB+' MB。')
  tell('上传中 · '+f.name,true)
- if(type==='image'){const img=new Image();img.src=URL.createObjectURL(f);try{await img.decode()}finally{URL.revokeObjectURL(img.src)}}
  if(user?.id!==uploader)throw Error('账号已切换，请重新选择文件')
  const uid=uploader,path=uid+'/'+crypto.randomUUID()+'.'+e,s=bucket(type)
  ok(await s.upload(path,f,{contentType:mime,cacheControl:'0'}))
@@ -90,12 +123,13 @@ async function upload(files,fromDrop=false){
   if(result.error.message==='ISLE_QUOTA')throw Error('空间不足，请刷新查看最新额度。')
   throw result.error
  }
+ saved+=original.size-f.size
  remaining-=f.size
  count++
  }catch(err){errors.push(f.name+' · '+err.message)}
  }
  select('all');$('search').value='';await refresh()
- tell('已上传 '+count+' / '+files.length+' 份'+(errors.length?'　'+errors[0]:''))
+ tell('已上传 '+count+' / '+files.length+' 份'+(saved?' · 无损节省 '+size(saved):'')+(errors.length?'　'+errors[0]:''))
 }
 $('add').onclick=()=>{if(!busy){if(user)$('picker').click();else account()}}
 $('picker').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>upload(files))}
