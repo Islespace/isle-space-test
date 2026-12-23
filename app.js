@@ -17,12 +17,19 @@ async function run(fn){
 }
 async function refresh(){
  const list=[],owner=user?.id
- let limit=null
+ let limit=null,paused=false
  if(owner){
   try{
    const value=ok(await db.rpc('isle_my_quota_mb'))
+   paused=value===0
    if(Number.isSafeInteger(value)&&value>=1&&value<=1024)limit=value
   }catch{}
+ }
+ if(paused&&user?.id===owner){
+  quotaMB=null;items=[];loaded=false;draw()
+  screen('账号已停用','<p>素材和额度已保留，分享链接暂停访问。请联系管理员恢复。</p><button id="pausedOut" class="wide">退出登录</button>')
+  $('pausedOut').onclick=()=>task(async()=>{ok(await auth.signOut({scope:'local'}));wipe()})
+  throw Error('恢复后请刷新页面。')
  }
  if(owner)for(let offset=0;;offset+=500){
  const batch=ok(await db.from(table).select('*').eq('user_id',owner).order('created_at',{ascending:false}).order('id').range(offset,offset+499))

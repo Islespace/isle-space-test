@@ -73,7 +73,7 @@ async function openManager(){
  const owner=user?.id,old=body.firstElementChild
  const data=await manageCall('list')
  if(!panel.open||owner!==user?.id||!old?.isConnected)return
- screen('管理中心','<div class="management"><div id="siteSize" class="usage">正在统计项目用量…</div><div class="mTabs"><button id="invTab">邀请记录</button><button id="capTab">个人额度</button></div><section id="mBody"></section><button id="mBack" class="wide">返回我的账号</button></div>')
+ screen('管理中心','<div class="management"><div id="siteSize" class="usage">正在统计项目用量…</div><div class="mTabs"><button id="invTab">邀请记录</button><button id="capTab">额度与状态</button></div><section id="mBody"></section><button id="mBack" class="wide">返回我的账号</button></div>')
  siteUsage($('siteSize'))
  $('mBack').onclick=account
  const host=$('mBody')
@@ -138,12 +138,43 @@ async function openManager(){
  }
  function caps(){
   switchTab(true)
-  host.innerHTML='<form id="limitForm"><label>选择账号<select id="member" required><option value="">选择要调整的账号</option></select></label><p id="memberInfo"></p><label>个人额度（MB）<input type="number" min="1" max="1024" step="1" id="limitInput" required></label><p>默认 100 MB。调低额度会保留已有文件，超额后暂停新增。所有账号共享存储空间。</p><button class="solid wide">保存额度</button></form>'
+  host.innerHTML='<form id="limitForm"><label>选择账号<select id="member" required><option value="">选择要调整的账号</option></select></label><p id="memberInfo"></p><label>个人额度（MB）<input type="number" min="1" max="1024" step="1" id="limitInput" required></label><p>默认 100 MB。调低额度会保留已有文件，超额后暂停新增。所有账号共享存储空间。</p><button class="solid wide">保存额度</button></form><section id="stateBox" hidden><p id="stateInfo" role="status"></p><button type="button" class="wide" id="stateBtn" hidden></button></section>'
   const member=$('member'),field=$('limitInput'),info=$('memberInfo')
   for(const u of data.accounts)member.add(new Option(u.email+(owner===u.id?'（我）':''),u.id))
   const current=()=>data.accounts.find(u=>u.id===member.value)
+  const box=$('stateBox'),label=$('stateInfo'),btn=$('stateBtn')
+  let request=0
+  async function status(u,action='read'){
+   const seq=++request
+   btn.hidden=true;box.hidden=!u||u.id===owner
+   if(box.hidden)return
+   label.textContent=action==='read'?'正在读取账号状态…':'正在更新…'
+   const active=()=>seq===request&&member.isConnected&&current()===u&&user?.id===owner
+   try{
+    const res=await db.rpc('isle_status_v87',{action,member:u.id})
+    if(!active())return
+    if(res.error||typeof res.data!=='boolean')throw Error()
+    const paused=res.data
+    label.textContent=paused?'已停用 · 素材保留，原分享链接暂停访问':'正常 · 停用后会暂停素材访问及对外分享'
+    btn.textContent=paused?'恢复账号':'停用账号'
+    btn.style.color=paused?'var(--moon)':'#ffc6b6'
+    btn.hidden=false
+    btn.onclick=()=>{
+     if(busy||!active())return
+     const note=paused?'恢复后，原来有效的分享链接会重新开放。':'将暂停素材访问和对外分享，保留文件和额度。'
+     if(!confirm((paused?'确认恢复 ':'确认停用 ')+u.email+'？'+note))return
+     run(async()=>{
+      member.disabled=true
+      try{await status(u,paused?'resume':'pause')}finally{member.disabled=false}
+     })
+    }
+   }catch{
+    if(active())label.textContent='无法确认账号状态，请检查 0.8.7 管理脚本或重新选择账号。'
+   }
+  }
   member.onchange=()=>{
    const u=current()
+   status(u)
    field.value=u?.limit??''
    info.textContent=u?'已用 '+size(u.used)+' · 当前额度 '+u.limit+' MB':''
   }
@@ -165,8 +196,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-0863'))return
-  tell('屿间 0.8.6.3 · 电脑端拖入图片或音乐即可上传，单独拖入录屏可提取声音。')
-  localStorage.setItem('isle-update-0863','1')
+  if(localStorage.getItem('isle-update-087'))return
+  tell('屿间 0.8.7 · 管理中心新增账号停用与恢复。')
+  localStorage.setItem('isle-update-087','1')
  }catch{}
 }
