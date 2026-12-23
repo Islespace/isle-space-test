@@ -43,13 +43,26 @@ function format(f){
  if(!f.size||f.size>(type==='image'?10:50)*mb)throw Error('文件为空或超过大小限制')
  return {e,mime,type}
 }
-async function upload(files){
+async function upload(files,fromDrop=false){
  if(!files.length)return
  if(!user){account();return}
  const uploader=user.id
  await refresh()
  if(user?.id!==uploader)throw Error('请重新登录')
  if(quotaMB===null)throw Error('暂时无法读取个人额度，请稍后重试。已有素材仍可查看。')
+ if(fromDrop){
+  const seen=new Set(items.map(x=>JSON.stringify([x.file_name,Number(x.file_size)])))
+  const fresh=[]
+  for(const f of files){
+   const key=JSON.stringify([f.name,f.size])
+   if(!seen.has(key))fresh.push(f)
+   seen.add(key)
+  }
+  const repeated=files.length-fresh.length
+  if(repeated&&!confirm('发现 '+repeated+' 份同名且大小相同的文件，可能重复。仍要上传全部吗？取消则整批不上传。')){
+   tell('已取消整批上传。');return
+  }
+ }
  let remaining=quotaMB*mb-usage().total
  const errors=[];let count=0
  for(const f of files){
@@ -79,8 +92,50 @@ async function upload(files){
 }
 $('add').onclick=()=>{if(!busy){if(user)$('picker').click();else account()}}
 $('picker').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>upload(files))}
-document.ondragover=e=>e.preventDefault()
-document.ondrop=e=>{e.preventDefault();if(!panel.open)run(()=>upload([...e.dataTransfer.files]))}
+const dropLayer=$('dropLayer')
+let dropTimer
+function clearDrop(){
+ clearTimeout(dropTimer)
+ dropLayer.hidden=true
+}
+function draggingFiles(e){
+ return Array.from(e.dataTransfer?.types||[]).includes('Files')||e.dataTransfer?.files?.length
+}
+function dragOver(e){
+ if(!draggingFiles(e))return
+ e.preventDefault()
+ const blocked=busy||panel.open
+ e.dataTransfer.dropEffect=blocked?'none':'copy'
+ if(blocked){clearDrop();return}
+ dropLayer.hidden=false
+ clearTimeout(dropTimer)
+ dropTimer=setTimeout(clearDrop,1600)
+}
+document.addEventListener('dragenter',dragOver)
+document.addEventListener('dragover',dragOver)
+document.addEventListener('dragleave',e=>{
+ if(!e.relatedTarget||!document.contains(e.relatedTarget))clearDrop()
+})
+window.addEventListener('blur',clearDrop)
+window.addEventListener('dragend',clearDrop)
+document.addEventListener('drop',e=>{
+ clearDrop()
+ if(!draggingFiles(e))return
+ e.preventDefault()
+ if(panel.open||busy)return
+ const files=Array.from(e.dataTransfer.files)
+ if(Array.from(e.dataTransfer.items||[]).some(x=>x.webkitGetAsEntry?.()?.isDirectory)||!files.length){
+  tell('请拖入文件，不支持整份文件夹。');return
+ }
+ const convertOnly=f=>f.type.startsWith('video/')||/\.(mov|m4v|ncm)$/i.test(f.name)||(!f.type.startsWith('audio/')&&/\.(mp4|webm)$/i.test(f.name))
+ if(files.some(convertOnly)){
+  if(files.length!==1){tell('请把录屏或 NCM 单独拖入转换。这批文件尚未上传。');return}
+  openConverter(files[0],/\.ncm$/i.test(files[0].name)?'music':'movie')
+  return
+ }
+ if(!user){account();return}
+ run(()=>upload(files,true))
+})
 document.onpaste=e=>{if(!panel.open&&e.clipboardData.files.length)run(()=>upload([...e.clipboardData.files]))}
 function select(k){kind=k;document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('on',el.dataset.kind===k))}
 document.querySelectorAll('nav button').forEach(el=>el.onclick=()=>{select(el.dataset.kind);draw()})
@@ -206,6 +261,9 @@ $('convert').onclick=()=>{
 }
 for(const id of ['music','movie'])$(id).onchange=e=>{
  const f=e.target.files[0];e.target.value='';if(!f||busy)return
+ openConverter(f,id)
+}
+function openConverter(f,id){
  const video=id==='movie'||f.type.startsWith('video/')||/\.(mov|mp4|webm|m4v)$/i.test(f.name)
  const ncm=!video&&/\.ncm$/i.test(f.name)
  show('<div class="identity"><small>ISLE SPACE　/　标准音质 · 128 kbps</small><h2>'+(video?'提取声音':'转为 MP3')+'</h2><p id="track"></p><div class="clipFields"><label>开始（秒）<input id="clipA" type="number" min="0" step="0.1" inputmode="decimal" value="0"></label><label>结束（秒）<input id="clipB" type="number" min="0" step="0.1" inputmode="decimal" placeholder="到结尾"></label></div><p id="estimate">留空结束时间可转换至结尾。</p><button class="solid wide" id="encode">本机转换</button><p>只转换音轨。完成后可试听、下载，或手动上传 MP3。编码器 <a href="https://lame.sourceforge.net/" target="_blank" rel="noopener">LAME</a> / lamejs。</p></div>')

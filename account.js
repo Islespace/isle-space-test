@@ -9,6 +9,8 @@ function usage(){
  return {audio,images,bytes,total:bytes(items)}
 }
 function displayUser(){
+ $('dropTitle').textContent=user?'松开即可上传到素材库':'登录后可拖入上传'
+ $('dropText').textContent=(user?'拖到页面即可批量上传图片和音乐':'登录后可拖入图片或音乐上传')+' · 单独拖入录屏可转 MP3'
  $('account').textContent=!user?'登录 / 注册':user.is_anonymous?'游客 · 绑定邮箱':'我的账号'
  $('privacy').textContent=!user?'登录后可跨设备管理素材。':user.is_anonymous?'游客请在切换设备或清理浏览器前绑定邮箱。':'已登录 · 仅你能管理自己的素材'
 }
@@ -79,7 +81,7 @@ function account(){
   if(quotaMB!==null&&total>=quotaMB*mb*0.8)used.style.color='#ffdf9f'
   body.querySelector('.usage').append(used)
  }
- $('who').insertAdjacentHTML('afterend','<small>v0.8.6.1</small>')
+ $('who').insertAdjacentHTML('afterend','<small>v0.8.6.3</small>')
  $('who').textContent=guest?'仅当前浏览器可访问':user.email
  if($('retry'))$('retry').onclick=()=>task(async()=>{await refresh();account()})
  $('edit').onclick=()=>formView(guest?'bind':'password')
