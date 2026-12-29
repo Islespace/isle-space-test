@@ -102,7 +102,7 @@ async function upload(files,fromDrop=false){
   tell('检查图片 · '+original.name,true)
   await verifyImage(original)
   if(initial.e==='png'&&/\.png$/i.test(original.name)){
-   tell('本机无损优化 · '+original.name,true)
+   tell('处理图片中…',true)
    f=await smallerPNG(original)
    if(fromDrop&&f!==original&&existing.has(JSON.stringify([f.name,f.size]))&&
       !confirm(f.name+' 优化后与已有素材同名且大小相同，仍要上传此文件吗？'))throw Error('已跳过疑似重复文件')
@@ -304,11 +304,12 @@ for(const id of ['music','movie'])$(id).onchange=e=>{
  const f=e.target.files[0];e.target.value='';if(!f||busy)return
  openConverter(f,id)
 }
-function openConverter(f,id){
+function openConverter(f,id,stem=''){
  const video=id==='movie'||f.type.startsWith('video/')||/\.(mov|mp4|webm|m4v)$/i.test(f.name)
  const ncm=!video&&/\.ncm$/i.test(f.name)
  show('<div class="identity"><small>ISLE SPACE　/　标准音质 · 128 kbps</small><h2>'+(video?'提取声音':'转为 MP3')+'</h2><p id="track"></p><div class="clipFields"><label>开始（秒）<input id="clipA" type="number" min="0" step="0.1" inputmode="decimal" value="0"></label><label>结束（秒）<input id="clipB" type="number" min="0" step="0.1" inputmode="decimal" placeholder="到结尾"></label></div><p id="estimate">留空结束时间可转换至结尾。</p><button class="solid wide" id="encode">本机转换</button><p>只转换音轨。完成后可试听、下载，或手动上传 MP3。编码器 <a href="https://lame.sourceforge.net/" target="_blank" rel="noopener">LAME</a> / lamejs。</p></div>')
  $('track').textContent=f.name+' · '+size(f.size)
+ if(stem)$('track').textContent+=' → '+stem+'.mp3'
  const start=$('clipA'),end=$('clipB'),btn=$('encode'),info=$('estimate')
  let length=0
  const estimate=()=>{
@@ -369,7 +370,7 @@ function openConverter(f,id){
  worker=new Worker('encode.js?v=060')
  const blob=await new Promise((resolve,reject)=>{worker.onmessage=e=>resolve(e.data);worker.onerror=()=>reject(Error('编码失败'));worker.postMessage({channels,rate:buffer.sampleRate,kbps},channels.map(c=>c.buffer))})
  if(!btn.isConnected)return
- const result=new File([blob],f.name.replace(/\.[^.]+$/,'')+'.mp3',{type:'audio/mpeg'})
+ const result=new File([blob],(stem||f.name.replace(/\.[^.]+$/,''))+'.mp3',{type:'audio/mpeg'})
  preview=URL.createObjectURL(result)
  show('<div class="identity"><small>ISLE SPACE　/　128 kbps</small><h2>转换完成</h2><audio controls></audio><p id="resultInfo"></p><button class="wide solid" id="local">下载 MP3</button><button class="wide" id="store">上传到素材库</button><p>本机下载不占屿间空间。</p></div>')
  body.querySelector('audio').src=preview;$('resultInfo').textContent=result.name+' · '+size(blob.size)

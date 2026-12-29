@@ -196,8 +196,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-0871'))return
-  tell('屿间 0.8.7.1 · 静态 PNG 自动尝试无损优化，保留分辨率，已上传的素材不变。')
-  localStorage.setItem('isle-update-0871','1')
+  if(localStorage.getItem('isle-update-088'))return
+  tell('屿间 0.8.8 · 搜音乐支持粘贴分享文字、搜索素材库和试听。')
+  localStorage.setItem('isle-update-088','1')
  }catch{}
 }

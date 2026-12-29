@@ -1,0 +1,14 @@
+.songs .songNote,.songs #sourceHint{font-size:12px;line-height:1.65;color:#becde6;margin:7px 0 16px}
+.songs input{width:100%;min-width:0;margin:6px 0 0;padding:10px 12px}
+.songs .songFields{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;margin-bottom:6px}
+.songs label{min-width:0}
+.songs #sourceCard{border-left:2px solid var(--moon);padding-left:12px;overflow-wrap:anywhere}
+.songs a{color:#ffebbe;font-size:13px}
+.songs .songHead,.songs .songRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.songs .songRow>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.songs .songRow span{display:block;color:#a8bddc;font-size:12px}
+.songs button:not(.wide){font-size:13px;color:var(--moon);padding:5px 12px}
+.songs #publicSongs:not(:empty){background:#0f1e3799;border-radius:14px;padding:12px;margin:6px 0 12px}
+.songs #mySongs,.songs #publicSongs{font-size:13px;color:#d4e2f7}
+.songs audio{width:100%;height:42px}
+.songs .externalSong{display:block;text-align:center;padding:10px}
