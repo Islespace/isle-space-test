@@ -34,8 +34,13 @@
   return {service:service[0],url:u.href,id:id&&/^[a-z\d_-]{1,80}$/i.test(id)?id:'',title:title.slice(0,100),artist:artist.slice(0,80)}
  }
  const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[\s_.·—–-]/g,'')
- let lastQuery=0
- const cache=new Map()
+ let lastQuery=0,blockedUntil=0,reason=''
+ const readSession=k=>{try{return JSON.parse(sessionStorage.getItem(k))}catch{return null}}
+ const saveSession=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch{}}
+ const backoffKey='isle.mb.pause'
+ const pause=readSession(backoffKey)
+ if(pause?.until>Date.now()){blockedUntil=pause.until;reason=pause.reason}
+ 
  $('songOpen').onclick=()=>{
   if(busy||panel.open)return
   show(`<div class="identity songs"><small>ISLE SPACE　 /　 声屿</small><h2>搜音乐</h2>
@@ -56,6 +61,12 @@
   panel.scrollTop=0
   const q=$('songQuery'),name=$('songName'),by=$('songArtist'),list=$('mySongs'),pub=$('publicSongs'),more=$('moreSongs'),lookup=$('catalog')
   const owner=user?.id
+  const key='isle.mb.results.'+(owner||'guest')
+  const cache=new Map()
+  const recent=readSession(key)
+  if(Array.isArray(recent))for(const item of recent){
+   if(item?.expires>Date.now()&&Array.isArray(item.rows))cache.set(item.query,item)
+  }
   let audio,url,coverURL,seq=0,controller,limit=6
   const stop=()=>{seq++;playBox.hidden=true;playBox.replaceChildren()
    if(coverURL)URL.revokeObjectURL(coverURL);coverURL=null
@@ -160,7 +171,7 @@
   function useTrack(r,terms,button){
    name.value=r.title.slice(0,100);by.value=r.artist.slice(0,80)
    selectedTerms=terms
-   selected.textContent='已选资料 · '+stem()+(localResults().length?'。请选择下方文件试听。':'。素材库没有对应音频。')
+   selected.textContent='已选资料 · '+stem()+(localResults().length?'。请选择下方文件试听。':'。素材库暂无这首歌。可在下方选自己的音频或录屏。')
    selected.hidden=false;pick.textContent='选择本机音频或录屏转 MP3'
    for(const b of pub.querySelectorAll('button')){b.textContent=b===button?'已选':'选用资料';b.setAttribute('aria-pressed',String(b===button))}
    pub.hidden=true;again.hidden=false;again.textContent='重看结果'
@@ -203,26 +214,38 @@
    const [title,artist]=terms
    const query=artist?[title&&'recording:'+quote(title),'artist:'+quote(artist)].filter(Boolean).join(' AND '):
      '(recording:'+quote(title)+' OR artist:'+quote(title)+')'
-   if(cache.has(query)){present(cache.get(query),terms);return}
+   const saved=cache.get(query)
+   if(saved?.expires>Date.now()){present(saved.rows,terms);return}
+   function paused(){
+    const seconds=Math.ceil((blockedUntil-Date.now())/1000)
+    pub.textContent=reason+'，请约 '+seconds+' 秒后再查。也可以直接在下方填写歌名和歌手。'
+   }
+   if(blockedUntil>Date.now()){paused();return}
    const active=controller=new AbortController()
    const valid=()=>controller===active&&pub.isConnected&&panel.open
    lookup.disabled=true;pub.textContent='正在查询曲目资料…'
    let timer
    try{
     for(let attempt=0;attempt<2;attempt++){
-     const gap=lastQuery+1200-Date.now()
+     const gap=lastQuery+1600-Date.now()
      if(gap>0)await wait(gap)
      if(!valid())return
+     if(blockedUntil>Date.now()){paused();return}
      lastQuery=Date.now()
      timer=setTimeout(()=>active.abort(),12000)
      const res=await fetch('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'50'}),{signal:active.signal,credentials:'omit',referrerPolicy:'no-referrer'})
      if(!valid())return
      if(res.status===429||res.status===503){
       clearTimeout(timer)
-      const retry=Number(res.headers.get('retry-after')||2)
-      if(attempt||!Number.isFinite(retry)||retry>5){pub.textContent='曲目服务繁忙，请稍后再试。';return}
-      pub.textContent='曲目服务繁忙，稍后自动重试一次…'
-      await wait(Math.max(2000,retry*1000));continue
+      const header=res.headers.get('retry-after')
+      const delay=header?(/^\d+$/.test(header)?Number(header)*1000:Date.parse(header)-Date.now()):0
+      const ms=Math.max(attempt?15000:4000,Number.isFinite(delay)?delay:0)
+      reason=res.status===429?'曲库暂时限制查询频率（429）':'曲库暂时不可用（503）'
+      blockedUntil=Date.now()+ms
+      saveSession(backoffKey,{until:blockedUntil,reason})
+      if(attempt||ms>8000){paused();return}
+      pub.textContent=reason+'，约 '+Math.ceil(ms/1000)+' 秒后自动重试一次。'
+      await wait(ms);continue
      }
      if(!res.ok)throw Error()
      const {recordings}=await res.json()
@@ -231,7 +254,11 @@
      present(recordings,terms)
      if(recordings.length){
       if(cache.size>=20)cache.delete(cache.keys().next().value)
-      cache.set(query,recordings)
+      const rows=matchRows(recordings,terms).map(r=>({title:r.title,'artist-credit':[{name:r.artist}],'first-release-date':r.year}))
+      if(rows.length){
+       cache.set(query,{query,rows,expires:Date.now()+3600000})
+       saveSession(key,[...cache.values()])
+      }
      }
      return
     }

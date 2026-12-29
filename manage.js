@@ -197,7 +197,7 @@ function versionNotice(){
  if(panel.open||!ready)return
  try{
   if(localStorage.getItem('isle-update-089'))return
-  tell('屿间 0.8.9 · 在搜音乐里试听自己的音乐，确认分享后即可复制直链。')
+  tell('屿间 0.8.9.1 · 重查曲目优先使用本页缓存，曲库繁忙时仍可手动填写。')
   localStorage.setItem('isle-update-089','1')
  }catch{}
 }
