@@ -181,3 +181,9 @@ article .row{display:grid;grid-template-columns:1fr 1.35fr 1fr}
 .pack small,.pack #packHint{color:var(--moon)}
 @media(max-width:420px){#batchTools:not([hidden]){justify-content:space-between;gap:3px}#batch button{padding:9px 7px;font-size:12px}}
 .batchChoice input{position:relative;z-index:2}
+#folderBar:not([hidden]){display:flex;gap:8px;align-items:center;margin:16px 0 4px;flex-wrap:wrap}
+#folderBar select{min-width:0;flex:1;max-width:360px;text-overflow:ellipsis}
+#folderBar button,#folderBar select,.folderLine button{font-size:14px;padding:9px 12px;border-radius:12px;min-height:42px}
+.folderLine{display:flex;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
+.folderLine button:first-child{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere;background:none;border:none;color:var(--moon)}
+@media(max-width:540px){#folderBar select{flex-basis:100%;max-width:100%;font-size:16px}#folderBar button{flex:1}}
