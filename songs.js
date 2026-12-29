@@ -1,6 +1,7 @@
 'use strict'
 ;(()=>{
  const services=[
+  ['夸克网盘',/^pan\.quark\.cn$/i],
   ['网易云音乐',/^(?:[a-z0-9-]+\.)*music\.163\.com$|^(?:y\.)?163cn\.tv$/i],
   ['QQ 音乐',/^(?:[a-z0-9-]+\.)?y\.qq\.com$|^i\.y\.qq\.com$|^music\.qq\.com$|^url\.cn$/i],
   ['酷狗音乐',/^(?:[a-z0-9-]+\.)*kugou\.com$/i]
@@ -14,6 +15,10 @@
   const service=services.find(([,re])=>re.test(u.hostname))
   if(/https?:\/\//i.test(raw.replace(match[0],''))||!service||u.username||u.password||u.port||u.hostname==='url.cn')return bad
   u.protocol='https:'
+  if(service[0]==='夸克网盘'){
+   if(!/^\/s\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname))return bad
+   return {service:'打开夸克分享页',cloud:true,url:u.href,title:'',artist:''}
+  }
   const path=u.pathname+' '+u.hash
   const id=(service[0]==='网易云音乐'?path.match(/\/song\/(\d+)/)?.[1]||(/\/song(?:\b|$)/.test(path)&&(u.searchParams.get('id')||new URLSearchParams(u.hash.split('?')[1]||'').get('id'))):
     service[0]==='QQ 音乐'?path.match(/\/(?:songDetail|song)\/([a-zA-Z0-9]+)/i)?.[1]||u.searchParams.get('songmid')||u.searchParams.get('songid'):
@@ -46,7 +51,7 @@
   show(`<div class="identity songs"><small>ISLE SPACE　 /　 声屿</small><h2>搜音乐</h2>
   <label for="songQuery">歌名、歌手或分享链接</label>
   <input type="search" id="songQuery" autocomplete="off" maxlength="2048" placeholder="搜索我的音乐，或粘贴分享文案">
-  <p class="songNote">支持网易云音乐、QQ 音乐和酷狗音乐</p>
+  <p class="songNote">支持网易云、QQ 音乐、酷狗分享文案，也可打开夸克网盘分享页。</p>
   <div id="sourceCard" hidden><a id="songOrigin" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"></a><p id="sourceHint"></p></div>
   <div id="chosenSong" role="status" hidden></div>
   <div id="songPlayer" hidden></div>
@@ -55,9 +60,7 @@
   <p class="songNote">点查询或按回车会把查询词发给 MusicBrainz，仅获取歌名和歌手资料。</p>
   <div id="publicSongs" aria-live="polite"></div>
   <div class="songFields"><label>歌名<input maxlength="100" id="songName" placeholder="可编辑"></label><label>歌手<input maxlength="80" id="songArtist" placeholder="选填"></label></div>
-  <button id="chooseTrack" class="wide">选本机文件转 MP3</button>
-  <p class="songNote">也可以选择有权使用的音频或录屏进行转换。</p>
-  <a class="externalSong" href="https://music.iqwq.cn/" target="_blank" rel="noopener noreferrer">原站外搜歌入口 ↗</a></div>`)
+  <a class="externalSong" href="https://music.iqwq.cn/" target="_blank" rel="noopener noreferrer">站外搜歌 ↗</a></div>`)
   panel.scrollTop=0
   const q=$('songQuery'),name=$('songName'),by=$('songArtist'),list=$('mySongs'),pub=$('publicSongs'),more=$('moreSongs'),lookup=$('catalog')
   const owner=user?.id
@@ -157,22 +160,21 @@
    const meta=parse(q.value.trim()),card=$('sourceCard'),link=$('songOrigin')
    link.removeAttribute('href');link.hidden=!meta.url;card.hidden=!meta.url&&!meta.bad
    if(meta.url){link.href=meta.url;link.textContent=meta.service+(meta.id?' · '+meta.id:'')+' ↗'}
-   $('sourceHint').textContent=meta.bad?'未识别此网址，请直接输入歌名。':meta.title?'已提取分享文字，请核对歌名和歌手。':'链接没有附带歌名，请打开原页核对或补填。'
+   $('sourceHint').textContent=meta.cloud?'这是网盘分享页，不能直接用作播放器音源。':meta.bad?'未识别此网址，请直接输入歌名。':meta.title?'已提取分享文字，请核对歌名和歌手。':'链接没有附带歌名，请打开原页核对或补填。'
    name.value=meta.title.slice(0,100);by.value=meta.artist;render()
   }
-  const selected=$('chosenSong'),again=$('showMatches'),pick=$('chooseTrack')
+  const selected=$('chosenSong'),again=$('showMatches')
   let selectedTerms=null
   const stem=()=>name.value.trim()?[name.value.trim(),by.value.trim()].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').slice(0,96).trim():''
   function forget(){
    selected.hidden=true;selected.textContent='';selectedTerms=null
    pub.hidden=false;again.hidden=true
-   pick.textContent='选本机文件转 MP3'
   }
   function useTrack(r,terms,button){
    name.value=r.title.slice(0,100);by.value=r.artist.slice(0,80)
    selectedTerms=terms
-   selected.textContent='已选资料 · '+stem()+(localResults().length?'。请选择下方文件试听。':'。素材库暂无这首歌。可在下方选自己的音频或录屏。')
-   selected.hidden=false;pick.textContent='选择本机音频或录屏转 MP3'
+   selected.textContent='已选资料 · '+stem()+(localResults().length?'。请选择下方文件试听。':'。素材库暂无这首歌。')
+   selected.hidden=false
    for(const b of pub.querySelectorAll('button')){b.textContent=b===button?'已选':'选用资料';b.setAttribute('aria-pressed',String(b===button))}
    pub.hidden=true;again.hidden=false;again.textContent='重看结果'
    render();panel.scrollTop=0
@@ -270,16 +272,6 @@
    if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){
     e.preventDefault();field.blur();if(!lookup.disabled)search()
    }
-  }
-  $('chooseTrack').onclick=()=>{
-   const picker=document.createElement('input')
-   picker.type='file';picker.accept='audio/*,video/*,.ncm,.flac,.mov,.mp4,.m4v'
-   picker.onchange=()=>{
-    const f=picker.files[0]
-    if(!f||!q.isConnected||!panel.open||busy)return
-    cleanup();openConverter(f,f.type.startsWith('video/')?'movie':'music',stem())
-   }
-   picker.click()
   }
   update()
  }
