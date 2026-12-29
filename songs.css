@@ -12,3 +12,19 @@
 .songs #mySongs,.songs #publicSongs{font-size:13px;color:#d4e2f7}
 .songs audio{width:100%;height:42px}
 .songs .externalSong{display:block;text-align:center;padding:10px}
+.songs #chosenSong:not([hidden]){background:#263b54;color:#ffefbe;border:1px solid #ffefbe42;border-radius:12px;padding:10px 12px;font-size:13px;overflow-wrap:anywhere;margin-top:10px}
+.songs .songHead{justify-content:flex-start}
+.songs #songCount{display:block;margin:14px 0 5px}
+.songs .songRow button[aria-pressed=true]{background:var(--moon);color:#13223b}
+.songs .songRow button{max-width:108px}
+.songs [hidden]{display:none!important}
+.songs #songPlayer{padding:15px;margin:12px 0;background:linear-gradient(125deg,#304872,#122344 80%);border:1px solid #6680a96b;border-radius:19px}
+.songs .playing{display:flex;gap:13px;align-items:center;overflow-wrap:anywhere}
+.songs .playing span{display:block;font-size:12px;color:#c9dafa;margin-top:2px}
+.songs .songDisc{display:block;flex:none;border-radius:50%;width:34px;height:34px;background:radial-gradient(circle,#243246 6%,#ffebbe 7% 25%,transparent 26%),repeating-radial-gradient(circle,transparent 0 3px,#94aada33 3px 4px),conic-gradient(#0d1932,#5575a1,#111b32,#475f8c,#0d1932);border:1px solid #6984aa80}
+.songs .playing .songDisc,.songs .playing img{width:52px;height:52px;flex:none;object-fit:cover}
+.songs .playing img{border-radius:10px}
+.songs .audioSlot audio{margin:12px 0 0}
+.songs .outLink{font-size:13px;overflow-wrap:anywhere}
+.songs .outLink button{width:100%;margin-top:8px}
+.songs #mySongs{margin:6px 0 15px}

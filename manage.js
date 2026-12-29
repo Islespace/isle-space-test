@@ -196,8 +196,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-088'))return
-  tell('屿间 0.8.8 · 搜音乐支持粘贴分享文字、搜索素材库和试听。')
-  localStorage.setItem('isle-update-088','1')
+  if(localStorage.getItem('isle-update-089'))return
+  tell('屿间 0.8.9 · 在搜音乐里试听自己的音乐，确认分享后即可复制直链。')
+  localStorage.setItem('isle-update-089','1')
  }catch{}
 }

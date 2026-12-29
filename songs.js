@@ -35,6 +35,7 @@
  }
  const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[\s_.·—–-]/g,'')
  let lastQuery=0
+ const cache=new Map()
  $('songOpen').onclick=()=>{
   if(busy||panel.open)return
   show(`<div class="identity songs"><small>ISLE SPACE　 /　 声屿</small><h2>搜音乐</h2>
@@ -42,19 +43,23 @@
   <input type="search" id="songQuery" autocomplete="off" maxlength="2048" placeholder="搜索我的音乐，或粘贴分享文案">
   <p class="songNote">支持网易云音乐、QQ 音乐和酷狗音乐</p>
   <div id="sourceCard" hidden><a id="songOrigin" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"></a><p id="sourceHint"></p></div>
-  <div class="songFields"><label>歌名<input maxlength="100" id="songName" placeholder="可编辑"></label><label>歌手<input maxlength="80" id="songArtist" placeholder="选填"></label></div>
-  <button id="chooseTrack" class="solid wide">选本机文件转 MP3</button>
-  <p class="songNote">选择有权使用的音频或录屏，自动用歌名和歌手命名。</p>
-  <div class="songHead"><b id="songCount">我的音乐</b><button id="catalog">查公开曲目</button></div>
+  <div id="chosenSong" role="status" hidden></div>
+  <div id="songPlayer" hidden></div>
+  <b id="songCount">我的音乐</b><div id="mySongs"></div><button id="moreSongs" hidden>显示更多</button>
+  <div class="songHead"><button id="catalog">查公开曲目</button><button id="showMatches" hidden>重看结果</button></div>
+  <p class="songNote">点查询或按回车会把查询词发给 MusicBrainz，仅获取歌名和歌手资料。</p>
   <div id="publicSongs" aria-live="polite"></div>
-  <div id="mySongs"></div><button id="moreSongs" hidden>显示更多</button>
-  <p class="songNote">点「查公开曲目」只把上方歌名、歌手发给 MusicBrainz 查询资料。试听仅限自己的素材。</p>
+  <div class="songFields"><label>歌名<input maxlength="100" id="songName" placeholder="可编辑"></label><label>歌手<input maxlength="80" id="songArtist" placeholder="选填"></label></div>
+  <button id="chooseTrack" class="wide">选本机文件转 MP3</button>
+  <p class="songNote">也可以选择有权使用的音频或录屏进行转换。</p>
   <a class="externalSong" href="https://music.iqwq.cn/" target="_blank" rel="noopener noreferrer">原站外搜歌入口 ↗</a></div>`)
   panel.scrollTop=0
   const q=$('songQuery'),name=$('songName'),by=$('songArtist'),list=$('mySongs'),pub=$('publicSongs'),more=$('moreSongs'),lookup=$('catalog')
   const owner=user?.id
-  let audio,url,seq=0,controller,limit=6
-  const stop=()=>{seq++;if(audio){audio.pause();audio.removeAttribute('src');audio.remove();audio=null}if(url)URL.revokeObjectURL(url);url=null}
+  let audio,url,coverURL,seq=0,controller,limit=6
+  const stop=()=>{seq++;playBox.hidden=true;playBox.replaceChildren()
+   if(coverURL)URL.revokeObjectURL(coverURL);coverURL=null
+   if(audio){audio.pause();audio.removeAttribute('src');audio.remove();audio=null}if(url)URL.revokeObjectURL(url);url=null}
   const clear=()=>{controller?.abort();controller=null;pub.replaceChildren();lookup.disabled=false}
   const cleanup=()=>{stop();clear();panel.removeEventListener('close',cleanup)}
   panel.addEventListener('close',cleanup,{once:true})
@@ -64,28 +69,77 @@
    btn.textContent=label;btn.onclick=()=>fn(box,btn)
    box.append(words,btn);host.append(box)
   }
+  const playBox=$('songPlayer')
+  const owned=r=>owner&&owner===user?.id&&(!r.user_id||r.user_id===owner)
+  const basename=r=>r.file_name.replace(/\.[^.]+$/,'')
+  function localResults(){
+   const title=norm(name.value),artist=norm(by.value)
+   const terms=name.value.split(/\s+/).map(norm).filter(Boolean)
+   return items.filter(r=>owned(r)&&r.file_type==='audio').map(r=>{
+    const s=norm(basename(r))
+    const haveTitle=terms.every(k=>s.includes(k)),haveArtist=!artist||s.includes(artist)
+    const rank=!haveTitle?4:!haveArtist?3:s===title||s===artist+title||s===title+artist?0:1
+    return {r,rank}
+   }).filter(x=>x.rank<3||(x.rank===3&&title)).sort((a,b)=>a.rank-b.rank)
+  }
   function render(reset=true){
    $('problem').textContent=''
    if(reset)limit=6
    stop();list.replaceChildren()
-   const keys=[name.value,by.value].flatMap(s=>s.split(/\s+/)).map(norm).filter(Boolean)
-   const matches=items.filter(r=>r.file_type==='audio'&&keys.every(k=>norm(r.file_name).includes(k)))
+   const matches=localResults()
    $('songCount').textContent='我的音乐 · '+matches.length
    more.hidden=matches.length<=limit
-   if(!owner||!matches.length)list.textContent=!owner?'登录后可以搜索和试听自己的音乐。':keys.length?'素材库里没有匹配的文件。':'还没有上传音乐。'
-   if(!owner)return
-   for(const r of matches.slice(0,limit))row(list,r.file_name,size(r.file_size),'试听',async(box,btn)=>{
-    stop();const ticket=seq
-    btn.disabled=true;btn.textContent='加载中'
-    try{
-     const blob=ok(await bucket('audio').download(r.file_path))
-     if(ticket!==seq||!box.isConnected||!panel.open||owner!==user?.id)return
-     url=URL.createObjectURL(blob);audio=new Audio(url);audio.controls=true;box.append(audio)
-     await audio.play()
-    }catch(e){
-     if(ticket===seq&&box.isConnected)$('problem').textContent=e.name==='NotAllowedError'?'请点播放器的播放键。':'无法试听，请检查网络或刷新素材库。'
-    }finally{btn.disabled=false;btn.textContent='试听'}
-   })
+   if(!owner||!matches.length)list.textContent=!owner?'登录后可以试听和分享自己的音乐。':name.value||by.value?'素材库没有匹配的音频。公开曲目只提供资料。':'还没有上传音乐。'
+   for(const {r,rank} of matches.slice(0,limit)){
+    row(list,basename(r),(rank===3?'请核对歌手 · ':'')+r.file_name.split('.').pop().toUpperCase()+' · '+size(r.file_size),'试听',()=>listen(r))
+    const tile=document.createElement('i')
+    tile.className='songDisc';tile.setAttribute('aria-hidden','true')
+    list.lastChild.prepend(tile)
+   }
+  }
+  async function listen(r){
+   if(!owned(r)||busy)return
+   stop()
+   const ticket=seq
+   const valid=()=>ticket===seq&&playBox.isConnected&&panel.open&&owned(r)
+   playBox.hidden=false
+   playBox.innerHTML='<div class="playing"><i class="songDisc" aria-hidden="true"></i><div><strong></strong><span></span></div></div><div class="audioSlot"></div><button class="wide solid" disabled>生成直链</button><div class="outLink" role="status"></div>'
+   const label=playBox.querySelector('span'),share=playBox.querySelector('button'),out=playBox.lastChild
+   playBox.querySelector('strong').textContent=r.file_name
+   label.textContent='正在读取私人素材…'
+   playBox.scrollIntoView({block:'nearest'})
+   const cover=items.find(x=>owned(x)&&x.file_type==='image'&&norm(basename(x))===norm(basename(r)))
+   if(cover)bucket('image').download(cover.file_path).then(res=>{
+    if(!valid()||res.error||!res.data)return
+    coverURL=URL.createObjectURL(res.data)
+    const img=new Image();img.alt='';img.src=coverURL
+    img.onload=()=>{if(valid())playBox.querySelector('i').replaceWith(img)}
+   }).catch(()=>{})
+   try{
+    const blob=ok(await bucket('audio').download(r.file_path))
+    if(!valid())return
+    url=URL.createObjectURL(blob);audio=new Audio(url);audio.controls=true
+    playBox.querySelector('.audioSlot').append(audio)
+    label.textContent='我的素材 · '+size(r.file_size)
+    share.disabled=false
+    share.onclick=()=>{
+     if(!valid()||busy||!confirm('分享「'+r.file_name+'」？持有直链的人都可以播放和下载，直到你在分享管理中撤销。'))return
+     run(async()=>{
+      share.disabled=true;share.textContent='正在验证直链…'
+      try{
+       const link=await longLink(r)
+       if(!valid())return
+       linkField(out,link)
+       label.textContent='已开启分享 · 可在素材库撤销'
+       share.hidden=true;out.scrollIntoView({block:'nearest'})
+      }catch(e){
+       if(valid()){share.disabled=false;share.textContent='重新获取直链';out.textContent=e.message||'获取失败，请检查分享管理。'}
+      }
+     })
+    }
+    audio.onerror=()=>{if(valid())label.textContent='浏览器无法播放这个格式。'}
+    try{await audio.play()}catch{if(valid())label.textContent='请轻触下方播放键试听。'}
+   }catch{if(valid())label.textContent='读取失败，请重新登录或检查网络。'}
   }
   function update(){
    clear();$('problem').textContent=''
@@ -95,32 +149,100 @@
    $('sourceHint').textContent=meta.bad?'未识别此网址，请直接输入歌名。':meta.title?'已提取分享文字，请核对歌名和歌手。':'链接没有附带歌名，请打开原页核对或补填。'
    name.value=meta.title.slice(0,100);by.value=meta.artist;render()
   }
-  q.oninput=update
-  name.oninput=by.oninput=()=>{clear();render()}
+  const selected=$('chosenSong'),again=$('showMatches'),pick=$('chooseTrack')
+  let selectedTerms=null
+  const stem=()=>name.value.trim()?[name.value.trim(),by.value.trim()].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').slice(0,96).trim():''
+  function forget(){
+   selected.hidden=true;selected.textContent='';selectedTerms=null
+   pub.hidden=false;again.hidden=true
+   pick.textContent='选本机文件转 MP3'
+  }
+  function useTrack(r,terms,button){
+   name.value=r.title.slice(0,100);by.value=r.artist.slice(0,80)
+   selectedTerms=terms
+   selected.textContent='已选资料 · '+stem()+(localResults().length?'。请选择下方文件试听。':'。素材库没有对应音频。')
+   selected.hidden=false;pick.textContent='选择本机音频或录屏转 MP3'
+   for(const b of pub.querySelectorAll('button')){b.textContent=b===button?'已选':'选用资料';b.setAttribute('aria-pressed',String(b===button))}
+   pub.hidden=true;again.hidden=false;again.textContent='重看结果'
+   render();panel.scrollTop=0
+  }
+  again.onclick=()=>{
+   pub.hidden=!pub.hidden;again.textContent=pub.hidden?'重看结果':'收起结果'
+   if(!pub.hidden)pub.scrollIntoView({block:'nearest'})
+  }
+  q.oninput=()=>{forget();update()}
+  name.oninput=by.oninput=()=>{forget();clear();render()}
   more.onclick=()=>{limit+=10;render(false)}
-  lookup.onclick=async()=>{
-   const terms=[name.value.trim(),by.value.trim()]
-   if(!terms.some(Boolean)||terms.some(t=>/https?:|www\.|:\/\//i.test(t))){pub.textContent='请先填入歌名或歌手。';return}
-   if(Date.now()-lastQuery<1200){pub.textContent='请稍候再查询。';return}
-   lastQuery=Date.now()
-   const active=controller=new AbortController(),timer=setTimeout(()=>active.abort(),10000)
+  const quote=x=>'"'+x.replace(/["\\]/g,' ')+'"'
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+  const simplify=t=>norm(t).replace(/[《》「」'’"“”!?，,、()\[\]]/g,'')
+  function matchRows(records,[t,a]){
+   const seen=new Map(),title=simplify(t),artist=simplify(a)
+   for(const rec of records){
+    if(!rec?.title||typeof rec.title!=='string')continue
+    const singer=(rec['artist-credit']||[]).map(c=>(c.name||c.artist?.name||'')+(c.joinphrase||'')).join('')
+    const nt=simplify(rec.title),na=simplify(singer)
+    if(artist&&!na.includes(artist))continue
+    let rank=nt===title?0:nt.includes(title)?1:!artist&&na===title?2:!artist&&na.includes(title)?3:4
+    if(rank===4)continue
+    const key=JSON.stringify([norm(rec.title),norm(singer)]),year=rec['first-release-date']?.slice(0,4)
+    if(!seen.has(key))seen.set(key,{title:rec.title,artist:singer,rank,year})
+    else if(year&&(!seen.get(key).year||year<seen.get(key).year))seen.get(key).year=year
+   }
+   return [...seen.values()].sort((x,y)=>x.rank-y.rank).slice(0,12)
+  }
+  function present(records,terms){
+   const results=matchRows(records,terms)
+   pub.textContent=results.length?'曲目资料 · '+results.length+' 条 · 不含音频':'没有匹配的曲目。试试只搜歌名、更换简繁体，或手动填写。'
+   for(const r of results)row(pub,r.title,[r.artist,r.year].filter(Boolean).join(' · '),'选用资料',(_,button)=>useTrack(r,terms,button))
+  }
+  async function search(){
+   const terms=selectedTerms||[name.value.trim(),by.value.trim()]
+   clear();pub.hidden=false;again.hidden=true
+   if(!terms.some(simplify)||terms.some(t=>/https?:|www\.|:\/\//i.test(t))){pub.textContent='请先填入歌名或歌手。';return}
+   const [title,artist]=terms
+   const query=artist?[title&&'recording:'+quote(title),'artist:'+quote(artist)].filter(Boolean).join(' AND '):
+     '(recording:'+quote(title)+' OR artist:'+quote(title)+')'
+   if(cache.has(query)){present(cache.get(query),terms);return}
+   const active=controller=new AbortController()
+   const valid=()=>controller===active&&pub.isConnected&&panel.open
    lookup.disabled=true;pub.textContent='正在查询曲目资料…'
-   const quote=x=>'"'+x.replace(/["\\]/g,' ')+'"'
-   const query=terms[1]?[terms[0]&&'recording:'+quote(terms[0]),'artist:'+quote(terms[1])].filter(Boolean).join(' AND '):quote(terms[0])
+   let timer
    try{
-    const res=await fetch('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'6'}),{signal:active.signal,credentials:'omit',referrerPolicy:'no-referrer'})
-    if(!res.ok)throw Error()
-    const {recordings}=await res.json()
-    if(controller!==active||!pub.isConnected)return
-    pub.textContent=recordings.length?'公开曲目 · MusicBrainz':'没有找到曲目，试试只填歌名。'
-    for(const r of recordings){
-     const artist=(r['artist-credit']||[]).map(a=>(a.name||a.artist?.name||'')+(a.joinphrase||'')).join('')
-     row(pub,r.title,[artist,r['first-release-date']?.slice(0,4)].filter(Boolean).join(' · '),'填入',()=>{
-      name.value=r.title.slice(0,100);by.value=artist.slice(0,80);clear();render()
-     })
+    for(let attempt=0;attempt<2;attempt++){
+     const gap=lastQuery+1200-Date.now()
+     if(gap>0)await wait(gap)
+     if(!valid())return
+     lastQuery=Date.now()
+     timer=setTimeout(()=>active.abort(),12000)
+     const res=await fetch('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'50'}),{signal:active.signal,credentials:'omit',referrerPolicy:'no-referrer'})
+     if(!valid())return
+     if(res.status===429||res.status===503){
+      clearTimeout(timer)
+      const retry=Number(res.headers.get('retry-after')||2)
+      if(attempt||!Number.isFinite(retry)||retry>5){pub.textContent='曲目服务繁忙，请稍后再试。';return}
+      pub.textContent='曲目服务繁忙，稍后自动重试一次…'
+      await wait(Math.max(2000,retry*1000));continue
+     }
+     if(!res.ok)throw Error()
+     const {recordings}=await res.json()
+     if(!valid())return
+     if(!Array.isArray(recordings))throw Error()
+     present(recordings,terms)
+     if(recordings.length){
+      if(cache.size>=20)cache.delete(cache.keys().next().value)
+      cache.set(query,recordings)
+     }
+     return
     }
-   }catch{if(controller===active)pub.textContent='曲目服务暂时连不上。仍可搜自己的音乐或手动填写。'}
+   }catch{if(valid())pub.textContent=active.signal.aborted?'查询超时，可重试或手动填写。':'曲目服务暂时连不上。仍可搜自己的音乐或手动填写。'}
    finally{clearTimeout(timer);if(controller===active)lookup.disabled=false}
+  }
+  lookup.onclick=search
+  for(const field of [q,name,by])field.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){
+    e.preventDefault();field.blur();if(!lookup.disabled)search()
+   }
   }
   $('chooseTrack').onclick=()=>{
    const picker=document.createElement('input')
@@ -128,8 +250,7 @@
    picker.onchange=()=>{
     const f=picker.files[0]
     if(!f||!q.isConnected||!panel.open||busy)return
-    const stem=name.value.trim()?[name.value.trim(),by.value.trim()].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').slice(0,96).trim():''
-    cleanup();openConverter(f,f.type.startsWith('video/')?'movie':'music',stem)
+    cleanup();openConverter(f,f.type.startsWith('video/')?'movie':'music',stem())
    }
    picker.click()
   }
