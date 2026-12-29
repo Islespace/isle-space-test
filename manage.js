@@ -197,7 +197,7 @@ function versionNotice(){
  if(panel.open||!ready)return
  try{
   if(localStorage.getItem('isle-update-089'))return
-  tell('屿间 0.8.9.2 · 搜音乐支持打开夸克分享页，音频转换统一从首页「转为 MP3」进入。')
+  tell('屿间 0.8.9.3 · 点「查同名歌」可查看不同歌手的同名曲目。')
   localStorage.setItem('isle-update-089','1')
  }catch{}
 }

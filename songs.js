@@ -56,13 +56,14 @@
   <div id="chosenSong" role="status" hidden></div>
   <div id="songPlayer" hidden></div>
   <b id="songCount">我的音乐</b><div id="mySongs"></div><button id="moreSongs" hidden>显示更多</button>
-  <div class="songHead"><button id="catalog">查公开曲目</button><button id="showMatches" hidden>重看结果</button></div>
-  <p class="songNote">点查询或按回车会把查询词发给 MusicBrainz，仅获取歌名和歌手资料。</p>
+  <div class="songHead"><button id="catalog">查公开曲目</button><button id="sameTitle">查同名歌</button><button id="showMatches" hidden>重看结果</button></div>
+  <p class="songNote">查询词会发给 MusicBrainz，仅获取资料。「查同名歌」只发送歌名。</p>
   <div id="publicSongs" aria-live="polite"></div>
   <div class="songFields"><label>歌名<input maxlength="100" id="songName" placeholder="可编辑"></label><label>歌手<input maxlength="80" id="songArtist" placeholder="选填"></label></div>
   <a class="externalSong" href="https://music.iqwq.cn/" target="_blank" rel="noopener noreferrer">站外搜歌 ↗</a></div>`)
   panel.scrollTop=0
   const q=$('songQuery'),name=$('songName'),by=$('songArtist'),list=$('mySongs'),pub=$('publicSongs'),more=$('moreSongs'),lookup=$('catalog')
+  const same=$('sameTitle')
   const owner=user?.id
   const key='isle.mb.results.'+(owner||'guest')
   const cache=new Map()
@@ -74,7 +75,7 @@
   const stop=()=>{seq++;playBox.hidden=true;playBox.replaceChildren()
    if(coverURL)URL.revokeObjectURL(coverURL);coverURL=null
    if(audio){audio.pause();audio.removeAttribute('src');audio.remove();audio=null}if(url)URL.revokeObjectURL(url);url=null}
-  const clear=()=>{controller?.abort();controller=null;pub.replaceChildren();lookup.disabled=false}
+  const clear=()=>{controller?.abort();controller=null;pub.replaceChildren();same.disabled=lookup.disabled=false}
   const cleanup=()=>{stop();clear();panel.removeEventListener('close',cleanup)}
   panel.addEventListener('close',cleanup,{once:true})
   function row(host,title,subtitle,label,fn){
@@ -160,7 +161,7 @@
    const meta=parse(q.value.trim()),card=$('sourceCard'),link=$('songOrigin')
    link.removeAttribute('href');link.hidden=!meta.url;card.hidden=!meta.url&&!meta.bad
    if(meta.url){link.href=meta.url;link.textContent=meta.service+(meta.id?' · '+meta.id:'')+' ↗'}
-   $('sourceHint').textContent=meta.cloud?'这是网盘分享页，不能直接用作播放器音源。':meta.bad?'未识别此网址，请直接输入歌名。':meta.title?'已提取分享文字，请核对歌名和歌手。':'链接没有附带歌名，请打开原页核对或补填。'
+   $('sourceHint').textContent=meta.cloud?'这是网盘分享页，不能直接用作播放器音源。':meta.bad?'未识别此网址，请直接输入歌名。':meta.title?'已提取分享文字，请核对歌名和歌手。':'链接里只有编号。请打开原页查看歌名，再填到下方。'
    name.value=meta.title.slice(0,100);by.value=meta.artist;render()
   }
   const selected=$('chosenSong'),again=$('showMatches')
@@ -172,7 +173,7 @@
   }
   function useTrack(r,terms,button){
    name.value=r.title.slice(0,100);by.value=r.artist.slice(0,80)
-   selectedTerms=terms
+   selectedTerms=terms[2]?[r.title,'']:terms
    selected.textContent='已选资料 · '+stem()+(localResults().length?'。请选择下方文件试听。':'。素材库暂无这首歌。')
    selected.hidden=false
    for(const b of pub.querySelectorAll('button')){b.textContent=b===button?'已选':'选用资料';b.setAttribute('aria-pressed',String(b===button))}
@@ -189,7 +190,7 @@
   const quote=x=>'"'+x.replace(/["\\]/g,' ')+'"'
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
   const simplify=t=>norm(t).replace(/[《》「」'’"“”!?，,、()\[\]]/g,'')
-  function matchRows(records,[t,a]){
+  function matchRows(records,[t,a,exact]){
    const seen=new Map(),title=simplify(t),artist=simplify(a)
    for(const rec of records){
     if(!rec?.title||typeof rec.title!=='string')continue
@@ -197,24 +198,34 @@
     const nt=simplify(rec.title),na=simplify(singer)
     if(artist&&!na.includes(artist))continue
     let rank=nt===title?0:nt.includes(title)?1:!artist&&na===title?2:!artist&&na.includes(title)?3:4
-    if(rank===4)continue
+    if(rank===4||(exact&&rank!==0))continue
     const key=JSON.stringify([norm(rec.title),norm(singer)]),year=rec['first-release-date']?.slice(0,4)
     if(!seen.has(key))seen.set(key,{title:rec.title,artist:singer,rank,year})
     else if(year&&(!seen.get(key).year||year<seen.get(key).year))seen.get(key).year=year
    }
-   return [...seen.values()].sort((x,y)=>x.rank-y.rank).slice(0,12)
+   return [...seen.values()].sort((x,y)=>x.rank-y.rank)
   }
   function present(records,terms){
    const results=matchRows(records,terms)
-   pub.textContent=results.length?'曲目资料 · '+results.length+' 条 · 不含音频':'没有匹配的曲目。试试只搜歌名、更换简繁体，或手动填写。'
-   for(const r of results)row(pub,r.title,[r.artist,r.year].filter(Boolean).join(' · '),'选用资料',(_,button)=>useTrack(r,terms,button))
+   const exact=terms[2]
+   pub.textContent=results.length?(exact?'同名曲目':'曲目资料')+' · '+results.length+' 条 · 不含音频':exact?'本次没有查到同名曲目，可试试简繁体或去掉版本后缀。':'没有匹配的曲目。试试只搜歌名、更换简繁体，或手动填写。'
+   let host=pub
+   results.forEach((r,i)=>{
+    if(i===12){
+     host=document.createElement('details')
+     const summary=document.createElement('summary')
+     summary.textContent='更多结果（'+(results.length-i)+'）'
+     host.append(summary);pub.append(host)
+    }
+    row(host,r.title,[r.artist||'歌手未知',r.year].filter(Boolean).join(' · '),'选用资料',(_,button)=>useTrack(r,terms,button))
+   })
   }
-  async function search(){
-   const terms=selectedTerms||[name.value.trim(),by.value.trim()]
+  async function search(exact=false){
+   const terms=exact?[name.value.trim(),'',true]:selectedTerms||[name.value.trim(),by.value.trim()]
    clear();pub.hidden=false;again.hidden=true
-   if(!terms.some(simplify)||terms.some(t=>/https?:|www\.|:\/\//i.test(t))){pub.textContent='请先填入歌名或歌手。';return}
+   if(!terms.slice(0,2).some(simplify)||terms.some(t=>/https?:|www\.|:\/\//i.test(t))){pub.textContent=exact?'请先填入歌名。':'请先填入歌名或歌手。';return}
    const [title,artist]=terms
-   const query=artist?[title&&'recording:'+quote(title),'artist:'+quote(artist)].filter(Boolean).join(' AND '):
+   const query=exact?'recording:'+quote(title):artist?[title&&'recording:'+quote(title),'artist:'+quote(artist)].filter(Boolean).join(' AND '):
      '(recording:'+quote(title)+' OR artist:'+quote(title)+')'
    const saved=cache.get(query)
    if(saved?.expires>Date.now()){present(saved.rows,terms);return}
@@ -225,7 +236,7 @@
    if(blockedUntil>Date.now()){paused();return}
    const active=controller=new AbortController()
    const valid=()=>controller===active&&pub.isConnected&&panel.open
-   lookup.disabled=true;pub.textContent='正在查询曲目资料…'
+   same.disabled=lookup.disabled=true;pub.textContent='正在查询曲目资料…'
    let timer
    try{
     for(let attempt=0;attempt<2;attempt++){
@@ -235,7 +246,7 @@
      if(blockedUntil>Date.now()){paused();return}
      lastQuery=Date.now()
      timer=setTimeout(()=>active.abort(),12000)
-     const res=await fetch('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:'50'}),{signal:active.signal,credentials:'omit',referrerPolicy:'no-referrer'})
+     const res=await fetch('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query,fmt:'json',limit:exact?'100':'50'}),{signal:active.signal,credentials:'omit',referrerPolicy:'no-referrer'})
      if(!valid())return
      if(res.status===429||res.status===503){
       clearTimeout(timer)
@@ -265,9 +276,10 @@
      return
     }
    }catch{if(valid())pub.textContent=active.signal.aborted?'查询超时，可重试或手动填写。':'曲目服务暂时连不上。仍可搜自己的音乐或手动填写。'}
-   finally{clearTimeout(timer);if(controller===active)lookup.disabled=false}
+   finally{clearTimeout(timer);if(controller===active)same.disabled=lookup.disabled=false}
   }
-  lookup.onclick=search
+  lookup.onclick=()=>search()
+  same.onclick=()=>search(true)
   for(const field of [q,name,by])field.onkeydown=e=>{
    if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){
     e.preventDefault();field.blur();if(!lookup.disabled)search()

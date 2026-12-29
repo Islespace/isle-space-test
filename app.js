@@ -92,7 +92,7 @@ async function upload(files,fromDrop=false){
   }
  }
  let remaining=quotaMB*mb-usage().total
- const errors=[];let count=0,saved=0
+ const errors=[];let count=0,webp=0,kept=0
  const existing=new Set(items.map(x=>JSON.stringify([x.file_name,Number(x.file_size)])))
  for(const original of files){
  let f=original
@@ -123,13 +123,16 @@ async function upload(files,fromDrop=false){
   if(result.error.message==='ISLE_QUOTA')throw Error('空间不足，请刷新查看最新额度。')
   throw result.error
  }
- saved+=original.size-f.size
+ if(initial.e==='png'){
+  if(f!==original)webp++
+  else kept++
+ }
  remaining-=f.size
  count++
  }catch(err){errors.push(f.name+' · '+err.message)}
  }
  select('all');$('search').value='';await refresh()
- tell('已上传 '+count+' / '+files.length+' 份'+(saved?' · 无损节省 '+size(saved):'')+(errors.length?'　'+errors[0]:''))
+ tell('已上传 '+count+' / '+files.length+' 份'+(webp?' · '+webp+' 张已无损转为 WebP':'')+(kept?' · '+kept+' 张保留 PNG':'')+(errors.length?'　'+errors[0]:''))
 }
 $('add').onclick=()=>{if(!busy){if(user)$('picker').click();else account()}}
 $('picker').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>upload(files))}

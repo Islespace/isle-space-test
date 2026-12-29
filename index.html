@@ -19,8 +19,16 @@
 <div class="stats"><div id="summary"></div><div id="total"></div></div><div id="grid"></div>
 <section id="empty"><svg aria-hidden="true" width="52" height="40" viewBox="0 0 70 54" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="39" height="35" x="9" y="8" rx="6" transform="rotate(-10 28 26)" fill="#3f5682"/><path d="m13 34 9-12 13 10"/><circle cx="33" cy="16" r="3"/><rect x="32" y="17" width="31" height="32" rx="6" fill="#213252"/><path d="M46 39V27l9-2v12"/><ellipse cx="43" cy="39" rx="3" ry="2"/><ellipse cx="52" cy="37" rx="3" ry="2"/></svg>
 <h3 id="hint">还没有收藏的素材</h3><p id="help">点击「上传素材」选择图片或音乐</p></section>
+<footer>图片 ≤ 10 MB　·　音乐 ≤ 50 MB</span><span>单独拖入录屏或 NCM，在本机转为 MP3</span></div></div>
+<input type="file" hidden id="picker" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/gif,audio/*">
+<input type="file" hidden id="movie" accept="video/*,.mov,.mp4,.m4v,.webm">
+<input type="file" hidden id="music" accept="audio/*,.ncm,.flac,.wav,.mp3">
+<section class="bar"><nav><button data-kind="all" class="on">全部</button><button data-kind="image">图片</button><button data-kind="audio">音乐</button></nav><label class="find"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input id="search" type="search" placeholder="搜索文件名" aria-label="搜索文件名"></label></section>
+<div class="stats"><div id="summary"></div><div id="total"></div></div><div id="grid"></div>
+<section id="empty"><svg aria-hidden="true" width="52" height="40" viewBox="0 0 70 54" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="39" height="35" x="9" y="8" rx="6" transform="rotate(-10 28 26)" fill="#3f5682"/><path d="m13 34 9-12 13 10"/><circle cx="33" cy="16" r="3"/><rect x="32" y="17" width="31" height="32" rx="6" fill="#213252"/><path d="M46 39V27l9-2v12"/><ellipse cx="43" cy="39" rx="3" ry="2"/><ellipse cx="52" cy="37" rx="3" ry="2"/></svg>
+<h3 id="hint">还没有收藏的素材</h3><p id="help">点击「上传素材」选择图片或音乐</p></section>
 <footer>静态 PNG 无损转为 WebP 后，文件体积变小才会采用新格式。图片元数据可能丢失。<br>图片 ≤ 10 MB　 ·　 音乐 ≤ 50 MB<span class="private">默认仅自己可见</span> <br><span id="privacy">游客请在切换设备或清理浏览器前绑定邮箱。</span></footer></main>
 <dialog id="panel"><button id="close" aria-label="关闭">×</button><div id="content"></div><p role="alert" id="problem"></p></dialog>
 <div role="status" id="toast" hidden></div>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script src="vendor/supabase.js?v=061"></script><script src="client.js?v=085"></script><script src="ncm.js?v=061"></script><script src="account.js?v=0892"></script><script src="manage.js?v=0892"></script><script src="audio-track.js?v=089"></script><script src="app.js?v=089"></script>
-<script src="songs.js?v=0892"></script></body></html>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script><script src="vendor/supabase.js?v=061"></script><script src="client.js?v=085"></script><script src="ncm.js?v=061"></script><script src="account.js?v=0893"></script><script src="manage.js?v=0893"></script><script src="audio-track.js?v=089"></script><script src="app.js?v=0893"></script>
+<script src="songs.js?v=0893"></script></body></html>
