@@ -196,8 +196,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-089'))return
-  tell('屿间 0.8.9.3 · 点「查同名歌」可查看不同歌手的同名曲目。')
-  localStorage.setItem('isle-update-089','1')
+  if(localStorage.getItem('isle-update-090'))return
+  tell('屿间 0.9.0 · 可批量复制图片直链，导出表情包文件名和网址。')
+  localStorage.setItem('isle-update-090','1')
  }catch{}
 }

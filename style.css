@@ -162,3 +162,22 @@ article .row{display:grid;grid-template-columns:1fr 1.35fr 1fr}
 #dropLayer div{display:grid;justify-items:center;gap:9px;padding:28px;text-align:center;color:#dce7ff;font-size:14px}
 #dropLayer strong,#dropLayer svg{color:var(--moon)}
 #dropLayer strong{font-size:clamp(20px,3vw,30px);margin:6px 0}
+
+#batch:not([hidden]){margin:0 0 14px}
+#batchTools:not([hidden]){display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:flex-end}
+#batch button{font-size:13px;padding:9px 12px}
+#batchOpen{display:block;margin-left:auto}
+#batch [hidden],.pack [hidden],#batchOpen[hidden],.batchCard .quick,.batchCard .row,.batchCard .notice{display:none}
+#batch:has(#batchTools:not([hidden])){position:sticky;top:6px;z-index:4;background:#121f38f5;padding:8px;border:1px solid var(--line);border-radius:18px}
+.batchCard{position:relative}
+.batchCard:has(input:checked){border-color:var(--moon);box-shadow:0 0 0 1px var(--moon)}
+.batchChoice{display:flex;gap:8px;align-items:center;padding:0 0 12px;cursor:pointer;color:var(--moon);font-size:14px}
+.batchChoice:after{content:"";position:absolute;inset:0;border-radius:20px;z-index:1}
+.batchChoice input{width:19px;height:19px;margin:0;accent-color:var(--moon)}
+.pack summary{cursor:pointer;color:var(--moon)}
+.pack ol{max-height:20vh;overflow:auto;padding-left:26px;font-size:13px;overflow-wrap:anywhere}
+.pack textarea{box-sizing:border-box;width:100%;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px;background:#0e1930;color:#dce8ff;font-size:14px;margin-bottom:8px}
+.pack label{display:block;margin-top:12px}
+.pack small,.pack #packHint{color:var(--moon)}
+@media(max-width:420px){#batchTools:not([hidden]){justify-content:space-between;gap:3px}#batch button{padding:9px 7px;font-size:12px}}
+.batchChoice input{position:relative;z-index:2}

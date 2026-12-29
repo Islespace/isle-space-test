@@ -188,11 +188,17 @@ function save(url,name){const a=document.createElement('a');a.href=url;a.downloa
 async function revoke(r){
  ok(await db.from('isle_shares').delete().eq('asset_id',r.id))
 }
-async function longLink(r){
+async function checkSharing(){
  if(['localhost','127.0.0.1'].includes(location.hostname))throw Error('请在正式网址上分享。')
  const endpoint='https://rfjyxgbgqwkvahcmdtzi.supabase.co/functions/v1/isle-share/'
  const health=await fetch(endpoint+'health',{cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000)}).catch(()=>null)
  if(!health?.ok||await health.text()!=='isle-share ready')throw Error('分享服务暂不可用，本次未申请直链。')
+ return endpoint
+}
+async function longLink(r,batch){
+ const owner=user?.id
+ const endpoint=await (batch?(batch.ready??=checkSharing()):checkSharing())
+ if(!owner||owner!==user?.id||(batch&&!batch.live()))throw Error('操作已停止')
  const code=ok(await db.rpc('isle_long_link',{p_asset:r.id}))
  const link=endpoint+code+'.'+r.file_path.split('.').pop()
  const check=await fetch(link,{method:'HEAD',credentials:'omit',signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error'}).catch(()=>null)
@@ -266,6 +272,7 @@ function draw(){
  $('hint').textContent=searching?'没有匹配的素材':kind==='image'?'还没有收藏的图片':kind==='audio'?'还没有收藏的音乐':'还没有收藏的素材'
  $('help').hidden=searching
  const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);entry.target.loadMedia()}})
+ batchDraw(rows)
  previousObserver=observer
  for(const r of rows){
  const el=document.createElement('article'),image=r.file_type==='image',s=bucket(r.file_type)
@@ -294,6 +301,7 @@ function draw(){
  if(!confirm('删除「'+r.file_name+'」及其分享链接？此操作无法撤销。'))return
  ok(await s.remove([r.file_path]));ok(await db.from(table).delete().eq('id',r.id));await refresh();tell('已删除')
  })
+ if(image&&batchMode)batchCard(el,r)
  $('grid').append(el);observer.observe(el)
  }
 }
@@ -381,6 +389,131 @@ function openConverter(f,id,stem=''){
  if(!user){$('store').textContent='登录后可上传';$('store').disabled=true}
  $('store').onclick=()=>run(async()=>{panel.close();await upload([result])})
  }finally{worker?.terminate();btn.disabled=start.disabled=end.disabled=false;btn.textContent='本机转换'}
+ })
+}
+
+// Batch selection is scoped to the visible images and the current account.
+let batchMode=false,batchOwner=null,batchRows=[]
+const batchIds=new Set()
+function batchDraw(rows){
+ if(!user||batchOwner!==user.id||kind==='audio'){
+  batchIds.clear();batchMode=false
+  if($('packList')&&panel.open)panel.close()
+ }
+ batchRows=rows.filter(r=>user&&r.user_id===user.id&&r.file_type==='image')
+ const visible=new Set(batchRows.map(r=>r.id))
+ for(const id of batchIds)if(!visible.has(id))batchIds.delete(id)
+ $('batch').hidden=!batchMode&&!batchRows.length
+ $('batchOpen').hidden=batchMode
+ $('batchTools').hidden=!batchMode
+ syncBatch()
+}
+function syncBatch(){
+ const n=batchIds.size
+ $('batchAll').disabled=!batchRows.length
+ $('batchAll').textContent=n&&n===batchRows.length?'取消全选':'全选当前图片'
+ $('batchReview').disabled=!n
+ $('batchReview').textContent='生成直链 · '+n
+}
+function batchCard(el,r){
+ if(r.user_id!==user?.id)return
+ const label=document.createElement('label'),input=document.createElement('input')
+ input.type='checkbox';input.checked=batchIds.has(r.id)
+ input.setAttribute('aria-label','选择 '+r.file_name)
+ label.append(input,'选择图片');label.className='batchChoice'
+ el.classList.add('batchCard')
+ el.prepend(label)
+ input.onchange=()=>{
+  if(input.checked)batchIds.add(r.id);else batchIds.delete(r.id)
+  syncBatch()
+ }
+}
+$('batchOpen').onclick=()=>{
+ if(busy||!user)return
+ batchOwner=user.id;batchMode=true;batchIds.clear();select('image');draw()
+}
+$('batchExit').onclick=()=>{batchMode=false;batchIds.clear();draw()}
+$('batchAll').onclick=()=>{
+ const all=batchIds.size===batchRows.length
+ batchIds.clear()
+ if(!all)for(const r of batchRows)batchIds.add(r.id)
+ document.querySelectorAll('.batchChoice input').forEach(input=>input.checked=!all)
+ syncBatch()
+}
+$('batchReview').onclick=()=>{
+ const owner=user?.id
+ if(!owner||owner!==batchOwner||busy)return
+ const files=batchRows.filter(r=>batchIds.has(r.id)&&r.user_id===owner)
+ if(!files.length)return
+ const links=new Map()
+ show(`<div class="pack"><small>ISLE SPACE　 /　 图片</small><h2>批量分享</h2>
+ <p id="packNote">将为选中的 ${files.length} 张图片开启长期分享。已有直链会沿用。持有链接的人都能查看图片，直到你在单张图片的分享管理中撤销。</p>
+ <details><summary>核对文件名</summary><ol id="packList"></ol></details>
+ <p role="status" id="packStatus"></p><button class="solid wide" id="packStart">确认分享并生成</button>
+ <button class="wide" id="packStop" hidden>处理完当前图片后停止</button>
+ <div id="packOutput" hidden>
+ <button class="solid wide" id="packCopy">复制全部 URL</button>
+ <label>导出格式<select id="packFormat"><option value="pairs">文件名 + URL（TXT）</option><option value="urls">仅 URL（TXT）</option><option value="json">表情包清单（JSON）</option></select></label>
+ <textarea readonly rows="5" id="packText" aria-label="导出预览"></textarea>
+ <div class="split"><button id="packClip">复制清单</button><button id="packSave">下载清单</button></div>
+ <p role="status" id="packHint"></p></div></div>`)
+ panel.scrollTop=0
+ const list=$('packList'),start=$('packStart'),stop=$('packStop'),status=$('packStatus'),format=$('packFormat'),area=$('packText'),hint=$('packHint')
+ const live=()=>panel.open&&list.isConnected&&user?.id===owner
+ const labels=files.map(r=>{
+  const li=document.createElement('li');li.textContent=r.file_name;list.append(li);return li
+ })
+ let stopped=false
+ stop.onclick=()=>{stopped=true;stop.disabled=true}
+ const exportText=mode=>{
+  const rows=files.filter(r=>links.has(r.id)).map(r=>({name:r.file_name,url:links.get(r.id)}))
+  if(mode==='json')return JSON.stringify(rows,null,2)
+  return rows.map(row=>mode==='urls'?row.url:row.name.replace(/[\t\r\n]/g,' ')+'\t'+row.url).join('\n')
+ }
+ format.onchange=()=>{area.value=exportText(format.value);hint.textContent=''}
+ async function copy(mode){
+  const value=exportText(mode)
+  if(!live()||!value)return
+  try{
+   await navigator.clipboard.writeText(value)
+   hint.textContent=mode==='urls'?'已复制 '+links.size+' 条直链。':'已复制清单。'
+  }catch{
+   format.value=mode;format.onchange();area.focus();area.select()
+   hint.textContent='已选中内容，请手动复制。'
+  }
+ }
+ $('packCopy').onclick=()=>copy('urls')
+ $('packClip').onclick=()=>copy(format.value)
+ $('packSave').onclick=()=>{
+  if(!live()||!links.size)return
+  const json=format.value==='json'
+  const blob=new Blob([exportText(format.value)],{type:json?'application/json':'text/plain;charset=utf-8'})
+  const url=URL.createObjectURL(blob)
+  save(url,'屿间-'+format.value+(json?'.json':'.txt'))
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+ }
+ start.onclick=()=>run(async()=>{
+  if(!live())return
+  stopped=false;stop.disabled=false;stop.hidden=false;start.hidden=true;$('packOutput').hidden=true
+  $('packNote').textContent='关闭窗口会停止后续处理。已开启的分享不会自动撤销。'
+  const request={live}
+  for(let i=0;i<files.length&&live()&&!stopped;i++){
+   const r=files[i]
+   if(links.has(r.id))continue
+   status.textContent='正在处理 '+(i+1)+' / '+files.length+' · '+r.file_name
+   try{
+    const url=await longLink(r,request)
+    if(!live())return
+    links.set(r.id,url);labels[i].textContent='已验证 · '+r.file_name
+   }catch{
+    labels[i].textContent='未验证 · '+r.file_name
+   }
+  }
+  if(!live())return
+  const remain=files.length-links.size
+  status.textContent='已验证 '+links.size+' / '+files.length+' 条直链。'+(remain?'仅导出已验证项。未验证项可能已开启分享，请核对文件名或到分享管理查看。':'')
+  stop.hidden=true;start.hidden=!remain;start.textContent='重试未完成的 '+remain+' 张'
+  $('packOutput').hidden=!links.size;format.onchange()
  })
 }
 run(initAccount).then(versionNotice)
