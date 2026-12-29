@@ -196,8 +196,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-091'))return
-  tell('屿间 0.9.1 · 新建文件夹，批量整理图片和音乐。')
-  localStorage.setItem('isle-update-091','1')
+  if(localStorage.getItem('isle-update-0911'))return
+  tell('屿间 0.9.1.1 · 首页按图片和音乐分类，保留批量直链和清单导出。')
+  localStorage.setItem('isle-update-0911','1')
  }catch{}
 }

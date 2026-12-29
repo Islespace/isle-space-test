@@ -36,8 +36,6 @@ async function refresh(){
  list.push(...batch);if(batch.length<500)break
  }
  if(user?.id!==owner)return
- await readFolders(owner)
- if(user?.id!==owner)return
  quotaMB=limit;loaded=true;items=list;draw()
 }
 $('account').onclick=()=>{if(!busy)account();else tell('请稍等，正在处理')}
@@ -76,7 +74,7 @@ async function smallerPNG(original){
 async function upload(files,fromDrop=false){
  if(!files.length)return
  if(!user){account();return}
- const uploader=user.id,uploadFolder=folderId,added=[]
+ const uploader=user.id
  await refresh()
  if(user?.id!==uploader)throw Error('请重新登录')
  if(quotaMB===null)throw Error('暂时无法读取个人额度，请稍后重试。已有素材仍可查看。')
@@ -116,8 +114,7 @@ async function upload(files,fromDrop=false){
  if(user?.id!==uploader)throw Error('账号已切换，请重新选择文件')
  const uid=uploader,path=uid+'/'+crypto.randomUUID()+'.'+e,s=bucket(type)
  ok(await s.upload(path,f,{contentType:mime,cacheControl:'0'}))
- const insert=db.from(table).insert({file_name:f.name,file_type:type,file_path:path,file_size:f.size,mime_type:mime})
- const result=await (uploadFolder&&uploadFolder!=='none'?insert.select('id'):insert)
+ const result=await db.from(table).insert({file_name:f.name,file_type:type,file_path:path,file_size:f.size,mime_type:mime})
  if(result.error){
   if(['ISLE_QUOTA','ISLE_INVALID_FILE'].includes(result.error.message)||result.error.code==='42501'){
    const cleanup=await s.remove([path])
@@ -130,21 +127,12 @@ async function upload(files,fromDrop=false){
   if(f!==original)webp++
   else kept++
  }
- if(result.data?.[0]?.id)added.push(result.data[0].id)
  remaining-=f.size
  count++
  }catch(err){errors.push(f.name+' · '+err.message)}
  }
- let warning=''
- if(uploadFolder&&uploadFolder!=='none'&&count&&user?.id===uploader){
-  try{
-   if(added.length!==count)throw Error()
-   await folderCall('move',uploadFolder,null,added)
-  }catch{warning=' · 已上传，请在全部文件夹核对归类';folderId=''}
- }
- batchMode=false;batchIds.clear()
  select('all');$('search').value='';await refresh()
- tell('已上传 '+count+' / '+files.length+' 份'+warning+(webp?' · '+webp+' 张已无损转为 WebP':'')+(kept?' · '+kept+' 张保留 PNG':'')+(errors.length?'　'+errors[0]:''))
+ tell('已上传 '+count+' / '+files.length+' 份'+(webp?' · '+webp+' 张已无损转为 WebP':'')+(kept?' · '+kept+' 张保留 PNG':'')+(errors.length?'　'+errors[0]:''))
 }
 $('add').onclick=()=>{if(!busy){if(user)$('picker').click();else account()}}
 $('picker').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>upload(files))}
@@ -277,17 +265,14 @@ function draw(){
  previousObserver?.disconnect()
  const rev=++revision;urls.forEach(url=>URL.revokeObjectURL(url));urls=[]
  $('total').textContent=user&&loaded?'已用 '+size(usage().total):''
- if(!user||user.id!==folderOwner||!loaded)resetFolders()
- const rows=items.filter(r=>(!folderId||(places[r.id]||'none')===folderId)&&(kind==='all'||kind===r.file_type)&&r.file_name.toLowerCase().includes($('search').value.trim().toLowerCase()))
+ const rows=items.filter(r=>(kind==='all'||kind===r.file_type)&&r.file_name.toLowerCase().includes($('search').value.trim().toLowerCase()))
  $('summary').textContent=rows.length+' 份素材'+(kind==='all'&&!$('search').value.trim()?'':' · '+size(rows.reduce((a,x)=>a+Number(x.file_size),0)))
  $('grid').replaceChildren();$('empty').hidden=!!rows.length
  const searching=!!$('search').value.trim()
  $('hint').textContent=searching?'没有匹配的素材':kind==='image'?'还没有收藏的图片':kind==='audio'?'还没有收藏的音乐':'还没有收藏的素材'
- if(!searching&&folderId)$('hint').textContent='此分类下暂无匹配素材'
  $('help').hidden=searching
  const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);entry.target.loadMedia()}})
  batchDraw(rows)
- paintFolders()
  previousObserver=observer
  for(const r of rows){
  const el=document.createElement('article'),image=r.file_type==='image',s=bucket(r.file_type)
@@ -316,7 +301,7 @@ function draw(){
  if(!confirm('删除「'+r.file_name+'」及其分享链接？此操作无法撤销。'))return
  ok(await s.remove([r.file_path]));ok(await db.from(table).delete().eq('id',r.id));await refresh();tell('已删除')
  })
- if((image||batchMode==='move')&&batchMode)batchCard(el,r)
+ if(image&&batchMode)batchCard(el,r)
  $('grid').append(el);observer.observe(el)
  }
 }
@@ -411,31 +396,31 @@ function openConverter(f,id,stem=''){
 let batchMode=false,batchOwner=null,batchRows=[]
 const batchIds=new Set()
 function batchDraw(rows){
- if(!user||batchOwner!==user.id||(kind==='audio'&&batchMode!=='move')){
+ if(!user||batchOwner!==user.id||kind==='audio'){
   batchIds.clear();batchMode=false
   if($('packList')&&panel.open)panel.close()
  }
- batchRows=rows.filter(r=>user&&r.user_id===user.id&&(batchMode==='move'||r.file_type==='image'))
+ batchRows=rows.filter(r=>user&&r.user_id===user.id&&r.file_type==='image')
  const visible=new Set(batchRows.map(r=>r.id))
  for(const id of batchIds)if(!visible.has(id))batchIds.delete(id)
  $('batch').hidden=!batchMode&&!batchRows.length
- $('batchOpen').hidden=!!batchMode
+ $('batchOpen').hidden=batchMode
  $('batchTools').hidden=!batchMode
  syncBatch()
 }
 function syncBatch(){
  const n=batchIds.size
  $('batchAll').disabled=!batchRows.length
- $('batchAll').textContent=n&&n===batchRows.length?'取消全选':batchMode==='move'?'全选当前素材':'全选当前图片'
+ $('batchAll').textContent=n&&n===batchRows.length?'取消全选':'全选当前图片'
  $('batchReview').disabled=!n
- $('batchReview').textContent=(batchMode==='move'?'移动到 · ':'生成直链 · ')+n
+ $('batchReview').textContent='生成直链 · '+n
 }
 function batchCard(el,r){
  if(r.user_id!==user?.id)return
  const label=document.createElement('label'),input=document.createElement('input')
  input.type='checkbox';input.checked=batchIds.has(r.id)
  input.setAttribute('aria-label','选择 '+r.file_name)
- label.append(input,batchMode==='move'?'选择素材':'选择图片');label.className='batchChoice'
+ label.append(input,'选择图片');label.className='batchChoice'
  el.classList.add('batchCard')
  el.prepend(label)
  input.onchange=()=>{
@@ -460,7 +445,6 @@ $('batchReview').onclick=()=>{
  if(!owner||owner!==batchOwner||busy)return
  const files=batchRows.filter(r=>batchIds.has(r.id)&&r.user_id===owner)
  if(!files.length)return
- if(batchMode==='move'){moveFolder(files);return}
  const links=new Map()
  show(`<div class="pack"><small>ISLE SPACE　 /　 图片</small><h2>批量分享</h2>
  <p id="packNote">将为选中的 ${files.length} 张图片开启长期分享。已有直链会沿用。持有链接的人都能查看图片，直到你在单张图片的分享管理中撤销。</p>
@@ -469,7 +453,7 @@ $('batchReview').onclick=()=>{
  <button class="wide" id="packStop" hidden>处理完当前图片后停止</button>
  <div id="packOutput" hidden>
  <button class="solid wide" id="packCopy">复制全部 URL</button>
- <label>导出格式<select id="packFormat"><option value="pairs">文件名 + URL（TXT）</option><option value="urls">仅 URL（TXT）</option><option value="json">表情包清单（JSON）</option></select></label>
+ <label>导出格式<select id="packFormat"><option value="pairs">文件名 + URL（TXT）</option><option value="urls">仅 URL（TXT）</option><option value="json">图片清单（JSON）</option></select></label>
  <textarea readonly rows="5" id="packText" aria-label="导出预览"></textarea>
  <div class="split"><button id="packClip">复制清单</button><button id="packSave">下载清单</button></div>
  <p role="status" id="packHint"></p></div></div>`)
@@ -530,107 +514,6 @@ $('batchReview').onclick=()=>{
   status.textContent='已验证 '+links.size+' / '+files.length+' 条直链。'+(remain?'仅导出已验证项。未验证项可能已开启分享，请核对文件名或到分享管理查看。':'')
   stop.hidden=true;start.hidden=!remain;start.textContent='重试未完成的 '+remain+' 张'
   $('packOutput').hidden=!links.size;format.onchange()
- })
-}
-
-// Only membership is stored. Neither the object path nor the share code changes.
-let folders=[],places={},folderId='',folderOwner=null,folderError=false
-async function folderCall(action,folder=null,name=null,assets=null){
- const owner=user?.id
- if(!owner)throw Error('请重新登录')
- const {data,error}=await db.rpc('isle_folders91',{p_action:action,p_folder:folder,p_name:name,p_assets:assets})
- if(user?.id!==owner)throw Error('账号已切换')
- if(error||!Array.isArray(data?.folders)||!data.map){
-  const messages={ISLE_FOLDER:'文件夹已变动，请刷新后重试。',ISLE_ITEMS:'素材已变动，请刷新后重试。',ISLE_NAME:'请换一个名称，最多 40 字，不能使用「未分类」和「全部文件夹」。',ISLE_DENIED:'当前账号无法操作。'}
-  throw Error(error?.code==='23505'?'已有同名文件夹。':messages[error?.message]||'文件夹暂时不可用，请刷新后核对。')
- }
- return data
-}
-function resetFolders(){
- folderOwner=null;folderId='';folders=[];places={};folderError=false
-}
-function takeFolders(owner,data){
- folderOwner=owner;folders=data.folders;places=data.map;folderError=false
- if(folderId!=='none'&&!folders.some(f=>f.id===folderId))folderId=''
-}
-async function readFolders(owner){
- if(owner!==folderOwner)resetFolders()
- if(!owner)return
- try{const data=await folderCall('list');if(user?.id===owner)takeFolders(owner,data)}
- catch{if(user?.id===owner){resetFolders();folderOwner=owner;folderError=true}}
-}
-function paintFolders(){
- const bar=$('folderBar'),view=$('folderView')
- if(!user||user.id!==folderOwner||!loaded){resetFolders();bar.hidden=true;return}
- bar.hidden=false
- const counts=new Map()
- for(const r of items){const id=places[r.id]||'none';counts.set(id,(counts.get(id)||0)+1)}
- view.replaceChildren(new Option(folderError?'文件夹暂不可用':'全部文件夹 · '+items.length,''))
- if(!folderError){
-  view.add(new Option('未分类 · '+(counts.get('none')||0),'none'))
-  for(const f of folders)view.add(new Option(f.name+' · '+(counts.get(f.id)||0),f.id))
- }
- view.value=folderId;view.disabled=folderError
- $('folderEdit').textContent=folderError?'重新加载':'管理文件夹'
- $('folderMove').hidden=folderError||!!batchMode||!items.length
-}
-$('folderView').onchange=e=>{folderId=e.target.value;batchIds.clear();draw()}
-$('folderMove').onclick=()=>{
- if(!user||busy||folderError)return
- if(!folders.length){folderManager();return}
- batchOwner=user.id;batchMode='move';batchIds.clear();draw()
-}
-$('folderEdit').onclick=()=>{
- if(busy||!user)return
- if(folderError){run(async()=>{await refresh();if(folderError)tell('请核对文件夹 SQL 是否已安装，原素材仍可使用。')});return}
- folderManager()
-}
-function folderManager(){
- show(`<div class="identity"><small>ISLE SPACE　/　整理</small><h2>管理文件夹</h2>
- <form id="folderForm"><label>新文件夹<input id="folderName" placeholder="例如，表情包" required maxlength="40"></label><button class="solid wide">新建文件夹</button></form>
- <p>选中文件夹后，上传的素材会自动归入这里。删除文件夹会将素材移回未分类，已有直链保留。</p>
- <div id="folderList"></div></div>`)
- panel.scrollTop=0
- const form=$('folderForm'),input=$('folderName')
- form.onsubmit=e=>{e.preventDefault();changeFolder('create',null,input.value.trim())}
- for(const f of folders){
-  const line=document.createElement('div'),name=document.createElement('button'),edit=document.createElement('button'),del=document.createElement('button')
-  line.className='folderLine';name.textContent=f.name;edit.textContent='改名';del.textContent='删除';del.className='danger'
-  name.onclick=()=>{if(!busy){folderId=f.id;batchIds.clear();panel.close();draw()}}
-  edit.onclick=()=>{
-   if(busy)return
-   show('<h2>重命名文件夹</h2><form id="renameFolder"><input aria-label="新名称" required maxlength="40"><button class="solid wide">保存</button></form>')
-   const form=$('renameFolder'),input=form.querySelector('input')
-   input.value=f.name;input.select()
-   form.onsubmit=e=>{e.preventDefault();changeFolder('rename',f.id,input.value.trim())}
-  }
-  del.onclick=()=>{if(!busy&&confirm('删除文件夹「'+f.name+'」？里面的素材会移回未分类，已有分享保持不变。'))changeFolder('remove',f.id)}
-  line.append(name,edit,del);$('folderList').append(line)
- }
-}
-function moveFolder(files){
- show('<h2>移动 '+files.length+' 份素材</h2><label>目标文件夹<select id="folderTarget"></select></label><p>每份素材属于一个文件夹。移动后已有直链保持不变。</p><button id="folderGo" class="solid wide">确认移动</button>')
- const dest=$('folderTarget')
- dest.add(new Option('请选择目标',''));dest.add(new Option('未分类','none'))
- for(const f of folders)dest.add(new Option(f.name,f.id))
- $('folderGo').onclick=()=>{
-  if(!dest.value){$('problem').textContent='请先选择目标文件夹。';return}
-  changeFolder('move',dest.value==='none'?null:dest.value,null,files.map(f=>f.id))
- }
-}
-function changeFolder(action,id,name=null,ids=null){
- const owner=user?.id,origin=body.firstElementChild
- run(async()=>{
-  const data=await folderCall(action,id,name,ids)
-  if(user?.id!==owner)return
-  takeFolders(owner,data)
-  if(action==='move'){
-   folderId=id||'none';select('all');$('search').value=''
-  }
-  if(action==='create'){folderId='';select('all');$('search').value=''}
-  batchMode=false;batchIds.clear();draw()
-  if(origin?.isConnected&&panel.open)panel.close()
-  tell(action==='move'?'已移动 '+ids.length+' 份素材':action==='remove'?'已删除文件夹，素材已保留':action==='create'?'已新建，可用「批量移动」整理素材':'文件夹已改名')
  })
 }
 run(initAccount).then(versionNotice)
