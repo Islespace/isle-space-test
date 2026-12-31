@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id),panel=$('panel'),body=$('content'),table='isle_assets'
-const types={jpg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac',ogg:'audio/ogg',webm:'audio/webm'}
+const types={...fontMime,jpg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac',ogg:'audio/ogg',webm:'audio/webm'}
 const mb=1048576, base=location.origin+location.pathname
 let quotaMB=null
 let user=null,items=[],kind='all',timer,busy=false,revision=0,urls=[],preview
@@ -36,18 +36,22 @@ async function refresh(){
  list.push(...batch);if(batch.length<500)break
  }
  if(user?.id!==owner)return
+ const fonts=owner?await readFonts():[]
+ if(user?.id!==owner)return
+ fontsReady=!!fonts
+ if(fonts?.length){list.push(...fonts);list.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))}
  quotaMB=limit;loaded=true;items=list;draw()
 }
 $('account').onclick=()=>{if(!busy)account();else tell('请稍等，正在处理')}
-const bucket=t=>db.storage.from(t==='image'?'isle-images':'isle-audio')
+const bucket=t=>db.storage.from(t==='font'?'isle-fonts':t==='image'?'isle-images':'isle-audio')
 function size(n){return n<mb?Math.ceil(n/1024)+' KB':(n/mb).toFixed(2)+' MB'}
 function format(f){
  if(/\.ncm$/i.test(f.name))throw Error('请先点击「转为 MP3」处理 NCM，再上传转换结果。')
  let e=f.name.split('.').pop().toLowerCase()
  e=({jpeg:'jpg',mp4:'m4a',oga:'ogg'})[e]||e
- if(!Object.hasOwn(types,e)||f.type.startsWith('video/'))throw Error('此格式暂不支持，请选择常用图片或音频')
+ if(!Object.hasOwn(types,e)||f.type.startsWith('video/'))throw Error('此格式暂不支持，请选择图片、音频或字体')
  const mime=types[e],type=mime.split('/')[0]
- if(!f.size||f.size>(type==='image'?10:50)*mb)throw Error('文件为空或超过大小限制')
+ if(!f.size||f.size>(type==='image'?10:type==='font'?20:50)*mb)throw Error('文件为空或超过大小限制')
  return {e,mime,type}
 }
 async function verifyImage(file){
@@ -98,6 +102,10 @@ async function upload(files,fromDrop=false){
  let f=original
  try{
  const initial=format(original)
+ if(initial.type==='font'){
+  if(!fontsReady)throw Error('字体库暂不可用，请检查安装或刷新重试。')
+  await parseFace(original,initial.e)
+ }
  if(initial.type==='image'){
   tell('检查图片 · '+original.name,true)
   await verifyImage(original)
@@ -114,9 +122,9 @@ async function upload(files,fromDrop=false){
  if(user?.id!==uploader)throw Error('账号已切换，请重新选择文件')
  const uid=uploader,path=uid+'/'+crypto.randomUUID()+'.'+e,s=bucket(type)
  ok(await s.upload(path,f,{contentType:mime,cacheControl:'0'}))
- const result=await db.from(table).insert({file_name:f.name,file_type:type,file_path:path,file_size:f.size,mime_type:mime})
+ const result=type==='font'?await fontRpc('add',{path,label:f.name.replace(/\.[^.]+$/,'')}):await db.from(table).insert({file_name:f.name,file_type:type,file_path:path,file_size:f.size,mime_type:mime})
  if(result.error){
-  if(['ISLE_QUOTA','ISLE_INVALID_FILE'].includes(result.error.message)||result.error.code==='42501'){
+  if(['ISLE_QUOTA','ISLE_INVALID_FILE','ISLE_NAME','ISLE_DENIED'].includes(result.error.message)||result.error.code==='42501'){
    const cleanup=await s.remove([path])
    if(cleanup.error)throw Error('素材未登记，清理失败，请联系管理员。')
   }
@@ -186,20 +194,21 @@ document.querySelectorAll('nav button').forEach(el=>el.onclick=()=>{select(el.da
 $('search').oninput=draw
 function save(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click()}
 async function revoke(r){
+ if(r.file_type==='font')return ok(await fontRpc('revoke',{asset:r.id}))
  ok(await db.from('isle_shares').delete().eq('asset_id',r.id))
 }
-async function checkSharing(){
+async function checkSharing(font=false){
  if(['localhost','127.0.0.1'].includes(location.hostname))throw Error('请在正式网址上分享。')
- const endpoint='https://rfjyxgbgqwkvahcmdtzi.supabase.co/functions/v1/isle-share/'
+ const endpoint='https://rfjyxgbgqwkvahcmdtzi.supabase.co/functions/v1/'+(font?'isle-font/':'isle-share/')
  const health=await fetch(endpoint+'health',{cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000)}).catch(()=>null)
- if(!health?.ok||await health.text()!=='isle-share ready')throw Error('分享服务暂不可用，本次未申请直链。')
+ if(!health?.ok||await health.text()!==(font?'isle-font ready':'isle-share ready'))throw Error('分享服务暂不可用，本次未申请直链。')
  return endpoint
 }
 async function longLink(r,batch){
  const owner=user?.id
- const endpoint=await (batch?(batch.ready??=checkSharing()):checkSharing())
+ const endpoint=await (batch?(batch.ready??=checkSharing()):checkSharing(r.file_type==='font'))
  if(!owner||owner!==user?.id||(batch&&!batch.live()))throw Error('操作已停止')
- const code=ok(await db.rpc('isle_long_link',{p_asset:r.id}))
+ const code=r.file_type==='font'?ok(await fontRpc('share',{asset:r.id})):ok(await db.rpc('isle_long_link',{p_asset:r.id}))
  const link=endpoint+code+'.'+r.file_path.split('.').pop()
  const check=await fetch(link,{method:'HEAD',credentials:'omit',signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error'}).catch(()=>null)
  if(!check?.ok||!check.headers.get('content-type')?.startsWith(r.file_type+'/'))throw Error('直链已生成但暂时无法访问，可在分享管理中撤销。')
@@ -240,7 +249,7 @@ function renameAsset(r){
  const name=stem.value.trim()
  if(!name||/[\\/:*?"<>|]|\.$/.test(name)){$('problem').textContent='请输入有效名称，请勿使用路径符号或以点结尾。';return}
  run(async()=>{
- const result=await db.rpc('isle_rename_asset',{p_asset:r.id,p_stem:name})
+ const result=r.file_type==='font'?await fontRpc('rename',{asset:r.id,label:name}):await db.rpc('isle_rename_asset',{p_asset:r.id,p_stem:name})
  if(result.error?.code==='PGRST202')throw Error('尚未安装重命名功能，请运行 Isle-Rename.sql。')
  r.file_name=ok(result)
  if(form.isConnected)panel.close()
@@ -252,6 +261,7 @@ function share(r){
  show('<h2>长期分享</h2><p>持有直链的人都可以查看或转发这份素材。新链接不设到期日，再次获取会沿用同一网址。撤销会关闭这份素材的所有屿间直链，无法收回已缓存或下载的内容。</p><button id="make" class="solid">获取长期直链</button> <button id="revoke">撤销全部链接</button><div id="output"></div>')
  const output=$('output')
  $('make').onclick=()=>run(async()=>{
+ if(r.file_type==='font'&&!confirm('请确认字体允许公开分发和网页嵌入，继续开启长期分享？'))return
  const link=await longLink(r)
  if(output.isConnected)linkField(output,link)
  })
@@ -269,7 +279,8 @@ function draw(){
  $('summary').textContent=rows.length+' 份素材'+(kind==='all'&&!$('search').value.trim()?'':' · '+size(rows.reduce((a,x)=>a+Number(x.file_size),0)))
  $('grid').replaceChildren();$('empty').hidden=!!rows.length
  const searching=!!$('search').value.trim()
- $('hint').textContent=searching?'没有匹配的素材':kind==='image'?'还没有收藏的图片':kind==='audio'?'还没有收藏的音乐':'还没有收藏的素材'
+ $('hint').textContent=searching?'没有匹配的素材':kind==='image'?'还没有收藏的图片':kind==='audio'?'还没有收藏的音乐':kind==='font'?(user&&!fontsReady?'字体库暂不可用，请刷新或检查安装':'还没有收藏的字体'):'还没有收藏的素材'
+ $('help').textContent=kind==='font'?'TTF、OTF、WOFF、WOFF2 · 每份最多 20 MB':'点击「上传素材」选择图片、音乐或字体'
  $('help').hidden=searching
  const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);entry.target.loadMedia()}})
  batchDraw(rows)
@@ -285,6 +296,7 @@ function draw(){
  const get=async()=>{const url=URL.createObjectURL(ok(await s.download(r.file_path)));urls.push(url);return url}
  el.loadMedia=async()=>{
  try{
+ if(r.file_type==='font')return
  if(image){
  const url=await get();if(revision!==rev){URL.revokeObjectURL(url);return}
  const img=new Image();img.src=url;img.alt=r.file_name;img.onclick=()=>{show('<h2>查看图片</h2><img alt="原图">');body.querySelector('img').src=url};cover.replaceChildren(img)
@@ -299,8 +311,12 @@ function draw(){
  shareBtn.onclick=()=>{if(!busy)share(r)}
  del.onclick=()=>run(async()=>{
  if(!confirm('删除「'+r.file_name+'」及其分享链接？此操作无法撤销。'))return
- ok(await s.remove([r.file_path]));ok(await db.from(table).delete().eq('id',r.id));await refresh();tell('已删除')
+ ok(await s.remove([r.file_path]))
+ if(r.file_type==='font')ok(await fontRpc('remove',{asset:r.id}))
+ else ok(await db.from(table).delete().eq('id',r.id))
+ await refresh();tell('已删除')
  })
+ if(r.file_type==='font')fontCard(el,r)
  if(image&&batchMode)batchCard(el,r)
  $('grid').append(el);observer.observe(el)
  }
@@ -396,7 +412,7 @@ function openConverter(f,id,stem=''){
 let batchMode=false,batchOwner=null,batchRows=[]
 const batchIds=new Set()
 function batchDraw(rows){
- if(!user||batchOwner!==user.id||kind==='audio'){
+ if(!user||batchOwner!==user.id||kind==='audio'||kind==='font'){
   batchIds.clear();batchMode=false
   if($('packList')&&panel.open)panel.close()
  }

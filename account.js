@@ -6,11 +6,11 @@ function usage(){
  const audio=items.filter(x=>x.file_type==='audio')
  const images=items.filter(x=>x.file_type==='image')
  const bytes=a=>a.reduce((t,x)=>t+Number(x.file_size),0)
- return {audio,images,bytes,total:bytes(items)}
+ return {fonts:items.filter(x=>x.file_type==='font'),audio,images,bytes,total:bytes(items)}
 }
 function displayUser(){
  $('dropTitle').textContent=user?'松开即可上传到素材库':'登录后可拖入上传'
- $('dropText').textContent=(user?'拖到页面即可批量上传图片和音乐':'登录后可拖入图片或音乐上传')+' · 单独拖入录屏可转 MP3'
+ $('dropText').textContent=(user?'拖到页面即可批量上传图片、音乐和字体':'登录后可拖入图片、音乐或字体上传')+' · 单独拖入录屏可转 MP3'
  $('account').textContent=!user?'登录 / 注册':user.is_anonymous?'游客 · 绑定邮箱':'我的账号'
  $('privacy').textContent=!user?'登录后可跨设备管理素材。':user.is_anonymous?'游客请在切换设备或清理浏览器前绑定邮箱。':'已登录 · 仅你能管理自己的素材'
 }
@@ -65,11 +65,11 @@ function task(fn){
 function account(){
  if(!user)return formView('login')
  const guest=user.is_anonymous
- const {images,audio,bytes,total}=usage()
+ const {images,audio,fonts,bytes,total}=usage()
  const pct=quotaMB?100*total/(quotaMB*mb):0
  const label=pct>0&&pct<0.01?'<0.01%':pct<100&&pct>99.99?'>99.99%':Number(pct.toFixed(2))+'%'
  screen(guest?'游客空间':'我的账号','<p id="who"></p><section class="usage"><span>已用容量 · 个人额度 '+(quotaMB===null?'暂未读取':quotaMB+' MB')+'</span><strong><span class="percent" id="pct"></span>'+ (loaded?size(total):'读取失败')+'</strong>'+
- (loaded?'<div class="meter" '+(quotaMB?'':'hidden')+'><i style="width:'+Math.min(pct,100)+'%"></i></div><div class="split"><span>图片 '+images.length+' 份 · '+size(bytes(images))+'</span><span>音乐 '+audio.length+' 份 · '+size(bytes(audio))+'</span></div>':'<button id="retry">重新读取</button>')+
+ (loaded?'<div class="meter" '+(quotaMB?'':'hidden')+'><i style="width:'+Math.min(pct,100)+'%"></i></div><div class="split"><span>图片 '+images.length+' 份 · '+size(bytes(images))+'</span><span>音乐 '+audio.length+' 份 · '+size(bytes(audio))+'</span><span>字体 '+fonts.length+' 份 · '+size(bytes(fonts))+'</span></div>'+(!fontsReady?'<p>字体用量未载入，剩余额度以服务器为准。</p>':''):'<button id="retry">重新读取</button>')+
  '</section><p>'+(guest?'退出会失去游客身份。绑定未注册的邮箱即可保留当前素材和直链。':'进度条显示素材占个人额度的比例。达到上限后可下载或删除已有素材。')+'</p><button class="solid wide" id="edit">'+(guest?'绑定新邮箱':'设置 / 修改密码')+'</button><button class="wide" id="out">退出登录</button>')
  if(loaded&&quotaMB)$('pct').textContent=label
  if(typeof attachManager==='function')attachManager()
@@ -81,7 +81,7 @@ function account(){
   if(quotaMB!==null&&total>=quotaMB*mb*0.8)used.style.color='#ffdf9f'
   body.querySelector('.usage').append(used)
  }
- $('who').insertAdjacentHTML('afterend','<small>v0.9.1.1</small>')
+ $('who').insertAdjacentHTML('afterend','<small>v0.9.2</small>')
  $('who').textContent=guest?'仅当前浏览器可访问':user.email
  if($('retry'))$('retry').onclick=()=>task(async()=>{await refresh();account()})
  $('edit').onclick=()=>formView(guest?'bind':'password')

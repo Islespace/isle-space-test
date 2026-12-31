@@ -72,6 +72,9 @@ async function siteUsage(card){
 async function openManager(){
  const owner=user?.id,old=body.firstElementChild
  const data=await manageCall('list')
+ let fontTotals
+ try{fontTotals=ok(await fontRpc('admin'))}catch{}
+ if(fontTotals)for(const u of data.accounts)u.used+=Number(fontTotals[u.id]||0)
  if(!panel.open||owner!==user?.id||!old?.isConnected)return
  screen('管理中心','<div class="management"><div id="siteSize" class="usage">正在统计项目用量…</div><div class="mTabs"><button id="invTab">邀请记录</button><button id="capTab">额度与状态</button></div><section id="mBody"></section><button id="mBack" class="wide">返回我的账号</button></div>')
  siteUsage($('siteSize'))
@@ -176,7 +179,7 @@ async function openManager(){
    const u=current()
    status(u)
    field.value=u?.limit??''
-   info.textContent=u?'已用 '+size(u.used)+' · 当前额度 '+u.limit+' MB':''
+   info.textContent=u?'已用 '+size(u.used)+(fontTotals?'':'（不含字体）')+' · 当前额度 '+u.limit+' MB':''
   }
   $('limitForm').onsubmit=e=>{
    e.preventDefault()
@@ -196,8 +199,8 @@ async function openManager(){
 function versionNotice(){
  if(panel.open||!ready)return
  try{
-  if(localStorage.getItem('isle-update-0911'))return
-  tell('屿间 0.9.1.1 · 首页按图片和音乐分类，保留批量直链和清单导出。')
-  localStorage.setItem('isle-update-0911','1')
+  if(localStorage.getItem('isle-update-092'))return
+  tell('屿间 0.9.2 · 字体可试写预览、复制直链和 CSS。')
+  localStorage.setItem('isle-update-092','1')
  }catch{}
 }

@@ -181,3 +181,12 @@ article .row{display:grid;grid-template-columns:1fr 1.35fr 1fr}
 .pack small,.pack #packHint{color:var(--moon)}
 @media(max-width:420px){#batchTools:not([hidden]){justify-content:space-between;gap:3px}#batch button{padding:9px 7px;font-size:12px}}
 .batchChoice input{position:relative;z-index:2}
+
+.fontCover{align-content:center;gap:6px;background:radial-gradient(ellipse at 75% 110%,#354b70,transparent 80%),#0d1b35}
+.fontCover span{font:38px/1.2 Georgia,serif;color:var(--moon)}
+.fontCover small{color:#b2c7e8}
+.fontCover button{padding:7px 22px;margin-top:5px}
+article:has(.fontCover) .quick{display:flex;flex-wrap:wrap;gap:5px}
+#fontSample{padding:20px 14px;margin:16px 0;background:#0c1830;color:var(--moon);border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;line-height:1.45}
+#sizeRange{padding:0;accent-color:var(--moon)}
+@media(max-width:420px){nav{gap:1px}nav button{padding:9px 4px;white-space:nowrap}}
