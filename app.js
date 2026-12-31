@@ -49,8 +49,10 @@ function format(f){
  if(/\.ncm$/i.test(f.name))throw Error('请先点击「转为 MP3」处理 NCM，再上传转换结果。')
  let e=f.name.split('.').pop().toLowerCase()
  e=({jpeg:'jpg',mp4:'m4a',oga:'ogg'})[e]||e
- if(!Object.hasOwn(types,e)||f.type.startsWith('video/'))throw Error('此格式暂不支持，请选择图片、音频或字体')
+ if(e==='ttc'||e==='otc')throw Error('暂不支持字体合集，请使用单个 TTF、OTF、WOFF 或 WOFF2 文件。')
+ if(!Object.hasOwn(types,e)||(f.type.startsWith('video/')&&!Object.hasOwn(fontMime,e)))throw Error('此格式暂不支持，请选择图片、音频或字体')
  const mime=types[e],type=mime.split('/')[0]
+ if(type==='font'&&f.size>20*mb)throw Error('字体大小 '+size(f.size)+'，单份上限 20 MB。')
  if(!f.size||f.size>(type==='image'?10:type==='font'?20:50)*mb)throw Error('文件为空或超过大小限制')
  return {e,mime,type}
 }
@@ -99,11 +101,14 @@ async function upload(files,fromDrop=false){
  const errors=[];let count=0,webp=0,kept=0
  const existing=new Set(items.map(x=>JSON.stringify([x.file_name,Number(x.file_size)])))
  for(const original of files){
- let f=original
+ let f=original,stage=/\.(ttf|otf|woff2?|ttc|otc)$/i.test(original.name)?'检查字体':''
  try{
  const initial=format(original)
  if(initial.type==='font'){
   if(!fontsReady)throw Error('字体库暂不可用，请检查安装或刷新重试。')
+  tell('检查字体 · '+original.name,true)
+  const stem=original.name.replace(/\.[^.]+$/,'').trim()
+  if(!stem||Array.from(stem).length>100||/[\\/:*?"<>|\x00-\x1f]|\.$/.test(stem))throw Error('请简化文件名，最多 100 字。')
   await parseFace(original,initial.e)
  }
  if(initial.type==='image'){
@@ -121,7 +126,11 @@ async function upload(files,fromDrop=false){
  tell('上传中 · '+f.name,true)
  if(user?.id!==uploader)throw Error('账号已切换，请重新选择文件')
  const uid=uploader,path=uid+'/'+crypto.randomUUID()+'.'+e,s=bucket(type)
- ok(await s.upload(path,f,{contentType:mime,cacheControl:'0'}))
+ if(type==='font')stage='上传字体'
+ // The SDK sends File.type inside multipart bodies. Keep the original display name for registration.
+ const payload=type==='font'?new File([f],'font.'+e,{type:mime,lastModified:f.lastModified}):f
+ ok(await s.upload(path,payload,{contentType:mime,cacheControl:'0'}))
+ if(type==='font')stage='登记字体'
  const result=type==='font'?await fontRpc('add',{path,label:f.name.replace(/\.[^.]+$/,'')}):await db.from(table).insert({file_name:f.name,file_type:type,file_path:path,file_size:f.size,mime_type:mime})
  if(result.error){
   if(['ISLE_QUOTA','ISLE_INVALID_FILE','ISLE_NAME','ISLE_DENIED'].includes(result.error.message)||result.error.code==='42501'){
@@ -137,12 +146,19 @@ async function upload(files,fromDrop=false){
  }
  remaining-=f.size
  count++
- }catch(err){errors.push(f.name+' · '+err.message)}
+ }catch(err){errors.push((stage?'【'+stage+'】':'')+f.name+' · '+(err.message||'操作未完成，请检查连接。'))}
  }
  select('all');$('search').value='';await refresh()
  tell('已上传 '+count+' / '+files.length+' 份'+(webp?' · '+webp+' 张已无损转为 WebP':'')+(kept?' · '+kept+' 张保留 PNG':'')+(errors.length?'　'+errors[0]:''))
 }
-$('add').onclick=()=>{if(!busy){if(user)$('picker').click();else account()}}
+const normalAccept=$('picker').accept
+$('add').onclick=()=>{
+ if(busy)return
+ if(!user){account();return}
+ // Some mobile pickers hide fonts when a mixed media filter is applied.
+ $('picker').accept=kind==='font'?'':normalAccept
+ $('picker').click()
+}
 $('picker').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>upload(files))}
 const dropLayer=$('dropLayer')
 let dropTimer
